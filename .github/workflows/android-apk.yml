@@ -29,8 +29,22 @@ jobs:
       - name: Installer les dépendances
         run: npm install --legacy-peer-deps
 
-      - name: Télécharger et embarquer les 1 324 images & GIFs hors-ligne
-        run: npm run sync:catalogue
+      - name: Récupérer le dépôt des médias catalogue
+        uses: actions/checkout@v5
+        with:
+          repository: Xop4K/FAIT-2-SPEE_CATALOGUE
+          ref: main
+          fetch-depth: 1
+          persist-credentials: false
+          path: .catalogue-tmp
+
+      - name: Embarquer les 1 324 images & GIFs hors-ligne
+        run: |
+          mkdir -p public/assets/catalogue/images public/assets/catalogue/videos
+          cp -r .catalogue-tmp/images/. public/assets/catalogue/images/
+          cp -r .catalogue-tmp/videos/. public/assets/catalogue/videos/
+          rm -rf .catalogue-tmp
+          npm run sync:catalogue -- --require-media
 
       - name: Compiler le bundle web 100% hors-ligne
         run: npm run build

@@ -26,6 +26,21 @@ jobs:
           node-version: '24'
       - name: Installer les dépendances
         run: npm install --legacy-peer-deps
+      - name: Récupérer le dépôt des médias catalogue
+        uses: actions/checkout@v5
+        with:
+          repository: Xop4K/FAIT-2-SPEE_CATALOGUE
+          ref: main
+          fetch-depth: 1
+          persist-credentials: false
+          path: .catalogue-tmp
+      - name: Copier et vérifier les 1 324 images & GIFs
+        run: |
+          mkdir -p public/assets/catalogue/images public/assets/catalogue/videos
+          cp -r .catalogue-tmp/images/. public/assets/catalogue/images/
+          cp -r .catalogue-tmp/videos/. public/assets/catalogue/videos/
+          rm -rf .catalogue-tmp
+          npm run sync:catalogue -- --require-media
       - name: Compiler l'application
         run: npm run build
       - name: Configurer GitHub Pages
