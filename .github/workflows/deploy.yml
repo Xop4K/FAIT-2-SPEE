@@ -1,0 +1,46 @@
+name: Déployer FAIT 2 SPEE sur GitHub Pages
+
+on:
+  push:
+    branches: ['main', 'master']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v5
+      - name: Installer Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: Installer les dépendances
+        run: npm install --legacy-peer-deps
+      - name: Compiler l'application
+        run: npm run build
+      - name: Configurer GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Préparer l'artefact Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Déployer sur GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

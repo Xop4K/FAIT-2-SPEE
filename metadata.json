@@ -1,0 +1,6 @@
+{
+  "name": "FAIT 2 SPEE — Suivi Musculation",
+  "description": "Application de suivi de musculation sécurisée et hors-ligne : programmes, chronomètre de repos, historique détaillé et courbes de progression.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
