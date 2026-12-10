@@ -119,11 +119,72 @@ function evaluateShoulderLimitation(
     if (!reasons.includes(reason)) reasons.push(reason);
   };
 
-  // High-impingement / behind-the-neck / upright row / unsupported dips / overhead ballistic
-  if (/\b(behind neck|behind head|derriere la tete|derriere ta tete|nuque)\b/.test(combined)) {
+  // High-impingement / behind-the-neck / guillotine / upright row / unsupported dips / overhead ballistic
+  const isSupineExtensionOrPullover = /\b(tricep|triceps|pullover)\b/.test(nameNorm);
+  const isUpperShoulderBearingCategory =
+    ex.categorie === 'Épaules' ||
+    ex.categorie === 'Dos' ||
+    ex.categorie === 'Pectoraux' ||
+    muscles.primary.has('Épaules');
+
+  if (
+    (/\b(behind neck|behind head)\b/.test(nameNorm) && !isSupineExtensionOrPullover) ||
+    (isUpperShoulderBearingCategory &&
+      /\b(behind neck|behind head|derriere la tete|derriere ta tete|derriere la nuque|nuque)\b/.test(
+        combined,
+      ))
+  ) {
     escalate(
       'incompatible',
-      'Mouvement derrière la tête/nuque détecté dans le nom ou les instructions (forte contrainte capsulaire et sous-acromiale).',
+      'Mouvement derrière la tête ou vers la nuque sur chaîne scapulo-humérale (forte contrainte capsulaire et sous-acromiale).',
+    );
+  }
+
+  if (/\bguillotine\b/.test(nameNorm)) {
+    escalate(
+      'incompatible',
+      'Développé guillotine : descente vers la nuque en forte abduction d’épaule et contrainte capsulaire antérieure majeure.',
+    );
+  }
+
+  // Straight-arm gymnastics levers, Maltese/Planche, Muscle-Up, dynamic single-arm calisthenics
+  if (/\b(back lever|front lever|skin the cat)\b/.test(nameNorm)) {
+    escalate(
+      'incompatible',
+      'Figure de levier ou rotation extrême en suspension bras tendus imposant un couple majeur sur l’épaule et la coiffe.',
+    );
+  }
+
+  if (/\b(full |straddle |lean |frog )?(planche|maltese)\b/.test(nameNorm)) {
+    escalate(
+      'incompatible',
+      'Planche / Maltese : cisaillement antérieur extrême sur l’épaule en protraction maximale bras tendus.',
+    );
+  }
+
+  if (/\bmuscle[- ]?up\b/.test(nameNorm)) {
+    escalate(
+      'incompatible',
+      'Muscle-Up : transition explosive tirage-poussée en rotation interne brutale et forte charge sur l’épaule.',
+    );
+  }
+
+  if (
+    (eq === 'Poids du corps' || eq === 'Lesté') &&
+    /\b((one|single) (arm|hand) (pull[- ]?up|chin[- ]?up|push[- ]?up|dip)|archer (pull[- ]?up|push[- ]?up))\b/.test(
+      nameNorm,
+    )
+  ) {
+    escalate(
+      'incompatible',
+      'Mouvement calisthénique unilatéral au poids du corps concentrant la charge sur une seule épaule.',
+    );
+  }
+
+  if (/\b(shoulder tap|chest tap)\b/.test(nameNorm)) {
+    escalate(
+      'incompatible',
+      'Appui dynamique alterné sur un seul bras créant une surcharge instable sur l’épaule porteuse.',
     );
   }
 
@@ -152,12 +213,14 @@ function evaluateShoulderLimitation(
     /\b(handstand|poirier|overhead squat|snatch|clean and jerk|clean & jerk|thruster|windmill|turkish get)\b/.test(
       nameNorm,
     ) ||
+    (ex.categorie === 'Pectoraux' &&
+      /\b(plyo|clap|drop push|superman push|depth jump)\b/.test(nameNorm)) ||
     (isBallisticOrHighImpact(nameNorm, instrNorm, eq) &&
       (ex.categorie === 'Épaules' || muscles.all.has('Épaules')))
   ) {
     escalate(
       'incompatible',
-      'Mouvement explosif ou de stabilisation lourde au-dessus de la tête incompatible avec une limitation des épaules.',
+      'Mouvement explosif ou de stabilisation lourde sollicitant fortement l’épaule.',
     );
   }
 
@@ -202,6 +265,11 @@ function evaluateShoulderLimitation(
         'Implique les épaules comme muscle secondaire (mouvement de poussée ou de tirage du haut du corps).',
       );
     }
+  } else if (/\b(push[- ]?up|pompe)\b/.test(nameNorm)) {
+    escalate(
+      'prudence',
+      'Mouvement de pompe sollicitant l’avant de l’épaule en appui (amplitude et placement scapulaire à contrôler).',
+    );
   } else if (
     /\b(au-dessus de la tete|sur tes epaules|sur les epaules|sur tes deltoides|bras tendus)\b/.test(
       instrNorm,
@@ -267,8 +335,18 @@ function evaluateLowBackLimitation(
     /\b(chest supported|incline|sur banc incline|banc incline|assis avec dossier|contre le dossier)\b/.test(
       combined,
     );
+  const isSeatedLightBentOverArmWork =
+    /\b(bent-over|bent over)\b/.test(nameNorm) &&
+    /\bseated\b/.test(nameNorm) &&
+    eq === 'Haltères' &&
+    ex.categorie === 'Bras';
 
-  if (
+  if (isSeatedLightBentOverArmWork) {
+    escalate(
+      'prudence',
+      'Travail des bras assis buste penché : conserver le dos neutre et une charge modérée.',
+    );
+  } else if (
     /\b(bent-over|bent over|pendlay|t-bar|rowing barre)\b/.test(nameNorm) &&
     !hasChestSupport &&
     eq !== 'Machine guidée'
@@ -291,13 +369,13 @@ function evaluateLowBackLimitation(
 
   if (
     eq === 'Roue abdominale' ||
-    /\b(rollerout|rollout|ab wheel|roue abdominale|sit-up|sit up|v-up|jackknife|dragon flag)\b/.test(
+    /\b(rollerout|rollout|ab wheel|roue abdominale|sit-up|sit up|v-up|jackknife|dragon flag|kipping)\b/.test(
       combined,
     )
   ) {
     escalate(
       'incompatible',
-      'Mouvement abdominal exposant à une hyperextension ou flexion répétée du bas du dos.',
+      'Mouvement exposant à une hyperextension, un fouetté ou une flexion répétée du bas du dos.',
     );
   }
 
@@ -311,7 +389,23 @@ function evaluateLowBackLimitation(
     );
   }
 
-  // Prudence cases: secondary lumbar involvement controlled, forward lean cues, heavy standing/leg press
+  // Prudence cases: gymnastics levers, asymmetric anti-rotation, secondary lumbar involvement, forward lean cues
+  if (
+    /\b(back lever|front lever|skin the cat|muscle[- ]?up|shoulder tap|chest tap)\b/.test(
+      nameNorm,
+    ) ||
+    /\b(full |straddle |lean |frog )?(planche|maltese)\b/.test(nameNorm) ||
+    ((eq === 'Poids du corps' || eq === 'Lesté') &&
+      /\b((one|single) (arm|hand) (pull[- ]?up|chin[- ]?up|push[- ]?up|dip)|archer (pull[- ]?up|push[- ]?up))\b/.test(
+        nameNorm,
+      ))
+  ) {
+    escalate(
+      'prudence',
+      'Gainage intense ou asymétrique exigeant un verrouillage strict du bassin pour protéger les lombaires.',
+    );
+  }
+
   if (muscles.secondary.has('Lombaires')) {
     escalate(
       'prudence',
@@ -392,7 +486,13 @@ function evaluateKneeLimitation(
     );
   }
 
-  if (eq === 'Escalier / Stepmill' || eq === 'Corde') {
+  const isJumpOrLowerRope =
+    eq === 'Corde' &&
+    (ex.categorie === 'Cardio' ||
+      ex.categorie === 'Cuisses & Fessiers' ||
+      /\b(jump|saut|saute|sautee|skip|double under)\b/.test(combined));
+
+  if (eq === 'Escalier / Stepmill' || isJumpOrLowerRope) {
     escalate(
       'incompatible',
       `Matériel à impact ou flexions répétées continues sur le genou (${eq}).`,
@@ -521,10 +621,55 @@ function evaluateWristElbowLimitation(
     );
   }
 
-  if (/\b(handstand|poirier|clap push|pompe claquee|fingertip)\b/.test(combined)) {
+  // Straight-arm calisthenics & high wrist/elbow torque (Back Lever, Planche, Muscle-Up, One Arm bodyweight, Shoulder Tap Push-Up)
+  if (/\bback lever\b/.test(nameNorm)) {
     escalate(
       'incompatible',
-      'Appui ou impact majeur en hyperextension sur les poignets.',
+      'Back Lever : tension extrême sur le tendon du coude (biceps distal) et les poignets bras tendus.',
+    );
+  }
+
+  if (/\b(full |straddle |lean |frog )?(planche|maltese)\b/.test(nameNorm)) {
+    escalate(
+      'incompatible',
+      'Planche / Maltese : poids du corps complet en hyperextension maximale du poignet et verrouillage du coude.',
+    );
+  }
+
+  if (/\bmuscle[- ]?up\b/.test(nameNorm)) {
+    escalate(
+      'incompatible',
+      'Muscle-Up : transition dynamique à fort impact sur les coudes et prise forcée (false grip) sur les poignets.',
+    );
+  }
+
+  if (
+    (eq === 'Poids du corps' || eq === 'Lesté') &&
+    /\b((one|single) (arm|hand) (pull[- ]?up|chin[- ]?up|push[- ]?up|dip)|archer (pull[- ]?up|push[- ]?up))\b/.test(
+      nameNorm,
+    )
+  ) {
+    escalate(
+      'incompatible',
+      'Traction, pompe ou dip unilatéral imposant tout le poids du corps sur un seul poignet et un seul coude.',
+    );
+  }
+
+  if (/\b(shoulder tap|chest tap)\b/.test(nameNorm) && /\b(push[- ]?up|pompe)\b/.test(nameNorm)) {
+    escalate(
+      'incompatible',
+      'Pompe avec décollement d’une main reportant dynamiquement la charge sur un seul poignet en extension.',
+    );
+  }
+
+  if (
+    /\b(handstand|poirier|clap push|pompe claquee|plyo push|drop push|depth jump|fingertip)\b/.test(
+      combined,
+    )
+  ) {
+    escalate(
+      'incompatible',
+      'Appui ou impact majeur en hyperextension sur les poignets et les coudes.',
     );
   }
 
@@ -538,7 +683,31 @@ function evaluateWristElbowLimitation(
     );
   }
 
-  // Prudence cases: Bras category (triceps/biceps), forearm secondary, push-ups / floor hand support
+  // Prudence cases: Front Lever / Skin the cat / Guillotine / Shoulder Tap / Bras / forearm secondary / push-ups
+  if (/\b(front lever|skin the cat)\b/.test(nameNorm)) {
+    escalate(
+      'prudence',
+      'Suspension bras tendus exigeante pour la préhension, les poignets et les coudes.',
+    );
+  }
+
+  if (/\bguillotine\b/.test(nameNorm)) {
+    escalate(
+      'prudence',
+      'Développé guillotine avec coudes écartés sous charge : surveiller poignets et coudes.',
+    );
+  }
+
+  if (/\b(shoulder tap|chest tap)\b/.test(nameNorm)) {
+    escalate(
+      'prudence',
+      'Appui dynamique alterné sur une main sollicitant les poignets en extension.',
+    );
+  }
+
+  const isForearmPushUp =
+    /\b(lower arms|avant-bras sur le sol|elbow lift - reverse push-up)\b/.test(combined);
+
   if (ex.categorie === 'Bras' || muscles.primary.has('Biceps') || muscles.primary.has('Triceps')) {
     escalate(
       'prudence',
@@ -550,14 +719,15 @@ function evaluateWristElbowLimitation(
       'Implique la préhension et l’avant-bras en muscle secondaire (poignets/coudes sollicités).',
     );
   } else if (
-    /\b(paumes au sol|mains au sol|mains a plat|en appui sur les mains|en prise)\b/.test(
+    (/\b(push[- ]?up|pompe)\b/.test(nameNorm) && !isForearmPushUp) ||
+    (/\b(paumes au sol|mains au sol|mains a plat|en appui sur les mains|en prise)\b/.test(
       instrNorm,
     ) &&
-    (ex.categorie === 'Abdominaux' || ex.categorie === 'Pectoraux')
+      (ex.categorie === 'Abdominaux' || ex.categorie === 'Pectoraux'))
   ) {
     escalate(
       'prudence',
-      'Appui au sol sur les mains pouvant solliciter les poignets en extension.',
+      'Appui sur les mains ou en pompe sollicitant les poignets en extension et les coudes.',
     );
   }
 
@@ -598,7 +768,21 @@ function evaluateCervicalLimitation(
     );
   }
 
-  if (/\b(behind neck|behind head|derriere la tete|derriere ta tete|nuque)\b/.test(combined)) {
+  if (/\bguillotine\b/.test(nameNorm)) {
+    escalate(
+      'incompatible',
+      'Développé guillotine : barre descendue directement vers le cou/nuque (risque de tension ou hyperextension cervicale).',
+    );
+  }
+
+  const isTricepsOrPullover = /\b(tricep|triceps|pullover)\b/.test(nameNorm);
+  if (
+    (/\b(behind neck|behind head)\b/.test(nameNorm) && !isTricepsOrPullover) ||
+    ((ex.categorie === 'Épaules' || ex.categorie === 'Dos') &&
+      /\b(behind neck|behind head|derriere la tete|derriere ta tete|derriere la nuque|nuque)\b/.test(
+        combined,
+      ))
+  ) {
     escalate(
       'incompatible',
       'Mouvement passant derrière la tête/nuque (contrainte cervicale directe).',
@@ -639,7 +823,24 @@ function evaluateCervicalLimitation(
     );
   }
 
-  // Prudence cases: trapezius secondary, overhead work, supine ab crunch without neck pull
+  // Prudence cases: gymnastics skills, trapezius secondary, overhead work, supine ab crunch without neck pull
+  if (
+    /\b(back lever|front lever|skin the cat|muscle[- ]?up)\b/.test(nameNorm) ||
+    /\b(full |straddle |lean |frog )?(planche|maltese)\b/.test(nameNorm)
+  ) {
+    escalate(
+      'prudence',
+      'Figure de gainage ou suspension intense sollicitant la ceinture scapulaire et la nuque (éviter de crisper les cervicales).',
+    );
+  }
+
+  if (isTricepsOrPullover && /\b(behind neck|behind head)\b/.test(nameNorm)) {
+    escalate(
+      'prudence',
+      'Extension triceps derrière la tête : garder la tête posée et la nuque neutre sans pousser contre l’appui.',
+    );
+  }
+
   if (muscles.secondary.has('Trapèzes')) {
     escalate(
       'prudence',

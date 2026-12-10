@@ -1,5 +1,14 @@
+import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
-import { EXERCICES_BY_ID, EXERCICES_CATALOG } from '../src/data/catalog';
+import {
+  EXERCICES_BY_ID,
+  EXERCICES_CATALOG,
+  isNonStandardCatalogExercise,
+} from '../src/data/catalog';
+import {
+  applyAdaptationProposal,
+  generateAdaptationProposals,
+} from '../src/services/adaptationEngine';
 import {
   generateThreeProgrammes,
   getSimilarExerciseReplacements,
@@ -11,8 +20,17 @@ import {
   NON_MEDICAL_SAFETY_DISCLAIMER,
   type SafetyVerdict,
 } from '../src/services/safetyFilter';
-import { createDefaultUserProfile } from '../src/services/storage';
-import type { PhysicalLimitation, Salle, UserPreferences } from '../src/types/workout';
+import {
+  applyGeneratedProgrammeOption,
+  createDefaultUserProfile,
+  createInitialDatabase,
+} from '../src/services/storage';
+import type {
+  ExerciceCatalogItem,
+  PhysicalLimitation,
+  Salle,
+  UserPreferences,
+} from '../src/types/workout';
 
 const DEFAULT_PREFS: UserPreferences = {
   dureeReposDefaut: 90,
@@ -223,3 +241,346 @@ describe('Étape 2 — Sécurité des limitations physiques (safetyFilter)', () 
     expect(lower).toContain('professionnel de santé');
   });
 });
+
+describe('Lot 3 — Renforcement ciblé du filtre de sécurité', () => {
+  it('classe avec raison explicite tous les exercices signalés par l’audit', () => {
+    const cases: Array<{
+      pattern: RegExp;
+      expected: Array<{ lim: PhysicalLimitation; verdict: SafetyVerdict }>;
+    }> = [
+      {
+        pattern: /^Back Lever$/i,
+        expected: [
+          { lim: 'epaules', verdict: 'incompatible' },
+          { lim: 'poignets_coudes', verdict: 'incompatible' },
+          { lim: 'bas_du_dos', verdict: 'prudence' },
+          { lim: 'cervicales', verdict: 'prudence' },
+        ],
+      },
+      {
+        pattern: /^Front Lever$/i,
+        expected: [
+          { lim: 'epaules', verdict: 'incompatible' },
+          { lim: 'poignets_coudes', verdict: 'prudence' },
+          { lim: 'bas_du_dos', verdict: 'prudence' },
+          { lim: 'cervicales', verdict: 'prudence' },
+        ],
+      },
+      {
+        pattern: /^Full Planche$/i,
+        expected: [
+          { lim: 'epaules', verdict: 'incompatible' },
+          { lim: 'poignets_coudes', verdict: 'incompatible' },
+          { lim: 'bas_du_dos', verdict: 'prudence' },
+          { lim: 'cervicales', verdict: 'prudence' },
+        ],
+      },
+      {
+        pattern: /^Lean Planche$/i,
+        expected: [
+          { lim: 'epaules', verdict: 'incompatible' },
+          { lim: 'poignets_coudes', verdict: 'incompatible' },
+        ],
+      },
+      {
+        pattern: /^Muscle Up$/i,
+        expected: [
+          { lim: 'epaules', verdict: 'incompatible' },
+          { lim: 'poignets_coudes', verdict: 'incompatible' },
+          { lim: 'bas_du_dos', verdict: 'prudence' },
+        ],
+      },
+      {
+        pattern: /^Muscle-Up \(On Vertical Bar\)$/i,
+        expected: [
+          { lim: 'epaules', verdict: 'incompatible' },
+          { lim: 'poignets_coudes', verdict: 'incompatible' },
+        ],
+      },
+      {
+        pattern: /^Kipping Muscle Up$/i,
+        expected: [
+          { lim: 'epaules', verdict: 'incompatible' },
+          { lim: 'poignets_coudes', verdict: 'incompatible' },
+          { lim: 'bas_du_dos', verdict: 'incompatible' },
+        ],
+      },
+      {
+        pattern: /^Weighted One Hand Pull Up$/i,
+        expected: [
+          { lim: 'epaules', verdict: 'incompatible' },
+          { lim: 'poignets_coudes', verdict: 'incompatible' },
+          { lim: 'bas_du_dos', verdict: 'prudence' },
+        ],
+      },
+      {
+        pattern: /^One Arm Chin-Up$/i,
+        expected: [
+          { lim: 'epaules', verdict: 'incompatible' },
+          { lim: 'poignets_coudes', verdict: 'incompatible' },
+        ],
+      },
+      {
+        pattern: /^Shoulder Tap Push-Up$/i,
+        expected: [
+          { lim: 'epaules', verdict: 'incompatible' },
+          { lim: 'poignets_coudes', verdict: 'incompatible' },
+          { lim: 'bas_du_dos', verdict: 'prudence' },
+        ],
+      },
+      {
+        pattern: /^Barbell Guillotine Bench Press$/i,
+        expected: [
+          { lim: 'epaules', verdict: 'incompatible' },
+          { lim: 'cervicales', verdict: 'incompatible' },
+          { lim: 'poignets_coudes', verdict: 'prudence' },
+        ],
+      },
+      {
+        pattern: /Behind Head Military Press/i,
+        expected: [
+          { lim: 'epaules', verdict: 'incompatible' },
+          { lim: 'cervicales', verdict: 'incompatible' },
+        ],
+      },
+    ];
+
+    for (const c of cases) {
+      const ex = findCatalogByName(c.pattern);
+      expect(isNonStandardCatalogExercise(ex)).toBe(true);
+      for (const exp of c.expected) {
+        const report = assessExerciseSafety(ex, [exp.lim]);
+        expect(report.verdict).toBe(exp.verdict);
+        expect(report.reasons.length).toBeGreaterThan(0);
+        expect(report.summaryReason.length).toBeGreaterThan(10);
+      }
+    }
+  });
+
+  it('protège les exercices aux métadonnées incomplètes ou minimales sans faux sentiment de compatibilité', () => {
+    const incompleteBackLever: ExerciceCatalogItem = {
+      id: 999001,
+      nom: 'Back Lever',
+      materiel: 'Poids du corps',
+      categorie: 'Dos',
+      illustration: '',
+      muscles: [{ muscle: 'Dos', role: 'principal' }],
+      instructionsFr: [],
+    };
+    const incompleteShoulderTap: ExerciceCatalogItem = {
+      id: 999002,
+      nom: 'Shoulder Tap Push-Up',
+      materiel: 'Poids du corps',
+      categorie: 'Pectoraux',
+      illustration: '',
+      muscles: [{ muscle: 'Pectoraux', role: 'principal' }],
+      instructionsFr: ['Place tes mains au niveau de la poitrine.'],
+    };
+    const incompleteFloorPushUp: ExerciceCatalogItem = {
+      id: 999003,
+      nom: 'Standard Push-Up',
+      materiel: 'Poids du corps',
+      categorie: 'Pectoraux',
+      illustration: '',
+      muscles: [{ muscle: 'Pectoraux', role: 'principal' }],
+      instructionsFr: [],
+    };
+
+    expect(assessExerciseSafety(incompleteBackLever, ['epaules']).verdict).toBe('incompatible');
+    expect(assessExerciseSafety(incompleteBackLever, ['poignets_coudes']).verdict).toBe(
+      'incompatible',
+    );
+    expect(assessExerciseSafety(incompleteShoulderTap, ['epaules']).verdict).toBe('incompatible');
+    expect(assessExerciseSafety(incompleteShoulderTap, ['poignets_coudes']).verdict).toBe(
+      'incompatible',
+    );
+    expect(assessExerciseSafety(incompleteFloorPushUp, ['epaules']).verdict).toBe('prudence');
+    expect(assessExerciseSafety(incompleteFloorPushUp, ['poignets_coudes']).verdict).toBe(
+      'prudence',
+    );
+  });
+
+  it('évite les faux positifs sur les exercices standards, unilatéraux aux haltères, câbles et corde haut du corps', () => {
+    // Rowing unilatéral aux haltères : ne doit PAS être bloqué par la règle One Arm Pull-Up
+    const dbOneArmRow = findCatalogByName(/^Dumbbell One Arm Bent-Over Row$/i);
+    expect(assessExerciseSafety(dbOneArmRow, ['epaules']).verdict).toBe('compatible');
+    expect(assessExerciseSafety(dbOneArmRow, ['cervicales']).verdict).toBe('compatible');
+    expect(isNonStandardCatalogExercise(dbOneArmRow)).toBe(false);
+
+    // Extension triceps à la poulie haute corde (mentionne "derrière ta tête" dans les instructions)
+    const cableOverheadTriceps = findCatalogByName(
+      /^Cable Overhead Triceps Extension \(Rope Attachment\)$/i,
+    );
+    expect(assessExerciseSafety(cableOverheadTriceps, ['cervicales']).verdict).toBe('compatible');
+    expect(assessExerciseSafety(cableOverheadTriceps, ['epaules']).verdict).toBe('prudence');
+
+    // Kickback triceps assis buste penché : prudence lombaire, pas incompatible
+    const seatedKickback = findCatalogByName(/^Dumbbell Seated Bent Over Alternate Kickback$/i);
+    expect(assessExerciseSafety(seatedKickback, ['bas_du_dos']).verdict).toBe('prudence');
+
+    // Crunch avec mains derrière la tête : cervicales incompatible, mais Épaules doit rester compatible
+    const tuckCrunch = findCatalogByName(/^Tuck Crunch$/i);
+    expect(assessExerciseSafety(tuckCrunch, ['epaules']).verdict).toBe('compatible');
+    expect(assessExerciseSafety(tuckCrunch, ['cervicales']).verdict).toBe('incompatible');
+
+    // Grimper de corde (Dos) : ne doit PAS être bloqué sur Genoux comme la corde à sauter
+    const ropeClimb = findCatalogByName(/^Rope Climb$/i);
+    expect(assessExerciseSafety(ropeClimb, ['genoux']).verdict).toBe('compatible');
+
+    // Standing Archer (étirement debout) : ne doit pas être confondu avec Archer Pull-Up
+    const standingArcher = findCatalogByName(/^Standing Archer$/i);
+    expect(isNonStandardCatalogExercise(standingArcher)).toBe(false);
+    expect(assessExerciseSafety(standingArcher, ['epaules']).verdict).toBe('prudence');
+
+    // Exercices classiques de référence préservés
+    const benchPress = findCatalogByName(/^Barbell Bench Press$/i);
+    const seatedRow = findCatalogByName(/^Cable Seated Row$/i);
+    const latPulldown = findCatalogByName(/^Cable Lat Pulldown Full Range Of Motion$/i);
+    expect(assessExerciseSafety(benchPress, ['epaules']).verdict).toBe('prudence');
+    expect(assessExerciseSafety(benchPress, ['cervicales']).verdict).toBe('compatible');
+    expect(assessExerciseSafety(seatedRow, ['epaules']).verdict).toBe('compatible');
+    expect(assessExerciseSafety(latPulldown, ['cervicales']).verdict).toBe('compatible');
+  });
+
+  it('maintient une cohérence stricte entre génération (3 stratégies), remplacements similaires et adaptation', () => {
+    const baseDb = createInitialDatabase();
+    const profile = {
+      ...createDefaultUserProfile(),
+      niveau: 'intermediaire' as const,
+      seancesParSemaine: 4,
+      limitations: ['epaules', 'poignets_coudes'] as PhysicalLimitation[],
+      sallePrefereeId: 1,
+      questionnaireComplete: true,
+    };
+
+    const fullGym: Salle = {
+      id: 1,
+      nom: 'Salle complète',
+      materiels: [
+        'Poids du corps (sol)',
+        'Haltères',
+        'Barre droite',
+        'Barre EZ',
+        'Poulie haute',
+        'Poulie basse',
+        'Poulie réglable (colonne)',
+        'Vis-à-vis (double poulie)',
+        'Corde (poulie)',
+        'Banc plat',
+        'Banc inclinable / déclinable',
+        'Rack à squat / Cage',
+        'Barre de traction',
+        'Barres parallèles / Dips',
+        'Presse à cuisses / Hack squat',
+        'Machine Leg Extension',
+        'Machine Leg Curl',
+        'Machine Pectoraux (Chest / Pec Deck)',
+        'Machine Dos (Tirage / Rowing)',
+        'Machine Épaules (Press / Élévations)',
+        'Machine Bras (Biceps / Triceps)',
+        'Machine Tractions / Dips assistés',
+      ],
+    };
+
+    const options = generateThreeProgrammes(profile, [fullGym], baseDb.preferences);
+    expect(options).toHaveLength(3);
+
+    const forbiddenNames = [
+      'Back Lever',
+      'Front Lever',
+      'Full Planche',
+      'Muscle Up',
+      'Kipping Muscle Up',
+      'One Arm Chin-Up',
+      'Shoulder Tap Push-Up',
+      'Barbell Guillotine Bench Press',
+    ];
+
+    for (const opt of options) {
+      for (const day of opt.days) {
+        for (const ex of day.exercices) {
+          const cat = EXERCICES_BY_ID.get(ex.exerciceId)!;
+          expect(forbiddenNames).not.toContain(cat.nom);
+          expect(assessExerciseSafety(cat, profile.limitations).verdict).toBe('compatible');
+        }
+      }
+    }
+
+    // Remplacements similaires (SimilarExerciseModal / ProgrammeView)
+    const muscleUp = findCatalogByName(/^Muscle Up$/i);
+    const repCheck = getSimilarExerciseReplacementsWithSafety(
+      muscleUp.id,
+      { salle: fullGym, limitations: profile.limitations },
+      10,
+    );
+    for (const c of repCheck.compatible) {
+      expect(assessExerciseSafety(c, profile.limitations).verdict).toBe('compatible');
+    }
+    for (const item of repCheck.caution) {
+      expect(item.report.verdict).toBe('prudence');
+    }
+
+    // Injection d'un exercice signalé dans un programme actif :
+    // generateAdaptationProposals et applyAdaptationProposal doivent proposer et appliquer uniquement une alternative compatible
+    const chosen = options[0];
+    const appliedDb = applyGeneratedProgrammeOption(
+      { ...baseDb, profile, salles: [fullGym] },
+      chosen.days,
+      {
+        strategie: chosen.strategie,
+        salleId: chosen.salleId,
+        rationale: chosen.rationale,
+        reposSec: chosen.reposSec,
+        replaceActiveProgrammes: true,
+      },
+    );
+    const prog = appliedDb.programmes[0];
+    expect(prog).toBeDefined();
+    const injectedDb = {
+      ...appliedDb,
+      programmes: appliedDb.programmes.map((p, idx) =>
+        idx === 0
+          ? {
+              ...p,
+              exercices: [
+                ...p.exercices,
+                {
+                  exerciceId: muscleUp.id,
+                  ordre: p.exercices.length + 1,
+                  nombreSeries: 3,
+                  repetitionsMin: 6,
+                  repetitionsMax: 10,
+                },
+              ],
+            }
+          : p,
+      ),
+    };
+
+    const proposals = generateAdaptationProposals(injectedDb);
+    const replaceProp = proposals.find(
+      (p) => p.type === 'replace_exercise' && p.exerciceId === muscleUp.id,
+    );
+    expect(replaceProp).toBeDefined();
+    expect(replaceProp!.remplacementExerciceId).toBeDefined();
+
+    const repCat = EXERCICES_BY_ID.get(replaceProp!.remplacementExerciceId!);
+    expect(repCat).toBeDefined();
+    expect(assessExerciseSafety(repCat!, profile.limitations).verdict).toBe('compatible');
+
+    const dbWithPending = { ...injectedDb, adaptationProposals: proposals };
+    const afterApply = applyAdaptationProposal(dbWithPending, replaceProp!.id);
+    const updatedProg = afterApply.programmes.find((p) => p.id === prog.id)!;
+    expect(updatedProg.exercices.some((e) => e.exerciceId === muscleUp.id)).toBe(false);
+    expect(
+      updatedProg.exercices.some((e) => e.exerciceId === replaceProp!.remplacementExerciceId),
+    ).toBe(true);
+  });
+
+  it('préserve l’intégralité des 1 324 exercices et identifiants uniques du catalogue', () => {
+    expect(EXERCICES_CATALOG).toHaveLength(1324);
+    const ids = new Set(EXERCICES_CATALOG.map((e) => e.id));
+    expect(ids.size).toBe(1324);
+  });
+});
+

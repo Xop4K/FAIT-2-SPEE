@@ -27,13 +27,20 @@ export interface ProgrammeExercice {
   chargeCibleKg?: number;
 }
 
-export type TransitionCategory = 'poulies' | 'barres' | 'halteres' | 'machines' | 'corps';
+export type TransitionCategory =
+  | 'poulies'
+  | 'barres'
+  | 'halteres'
+  | 'machines'
+  | 'elastiques'
+  | 'corps';
 
 export interface TransitionSettings {
   pouliesSec: number;
   barresSec: number;
   halteresSec: number;
   machinesSec: number;
+  elastiquesSec?: number;
   corpsSec: number;
   memeMaterielPourcent: number;
   changementExerciceSec?: number;
@@ -194,6 +201,7 @@ export interface DurationLearningComponents {
   barresSecDelta: number;
   halteresSecDelta: number;
   machinesSecDelta: number;
+  elastiquesSecDelta?: number;
   corpsSecDelta: number;
   transitionDeltaSec: number;
   executionFacteur: number;

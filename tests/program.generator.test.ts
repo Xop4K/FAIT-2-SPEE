@@ -4,6 +4,7 @@ import {
   EXERCICES_BY_ID,
   EXERCICES_CATALOG,
   getSalleEffectiveMateriels,
+  SALLE_ALL_EQUIPMENT_NAMES,
 } from '../src/data/catalog';
 import {
   classifyMovementPattern,
@@ -16,6 +17,12 @@ import {
   NON_MEDICAL_SAFETY_DISCLAIMER,
 } from '../src/services/safetyFilter';
 import { createDefaultUserProfile } from '../src/services/storage';
+import {
+  DEFAULT_TRANSITION_SETTINGS,
+  estimateWorkoutBreakdown,
+  getSetupSecondsForCategory,
+  getTransitionCategory,
+} from '../src/services/workoutAdapter';
 import type {
   PhysicalLimitation,
   Salle,
@@ -315,3 +322,836 @@ describe('Étape 3 — Refonte du moteur de génération des programmes', () => 
     }
   });
 });
+
+describe('Lot 1 — Isolation, priorités Force & compatibilité des splits', () => {
+  const LIMITED_GYM: Salle = {
+    id: 4,
+    nom: 'Matériel limité',
+    materiels: ['Poids du corps (sol)', 'Haltères', 'Élastiques'],
+  };
+  const HOME_INCLINE_GYM: Salle = {
+    id: 5,
+    nom: 'Domicile Haltères + Banc inclinable',
+    materiels: ['Poids du corps (sol)', 'Haltères', 'Banc inclinable / déclinable'],
+  };
+
+  it('classe correctement les isolations (plages de répétitions adaptées en Force et Prise de masse)', () => {
+    const profileMass4: UserProfile = {
+      ...createDefaultUserProfile(),
+      niveau: 'intermediaire',
+      objectifPrincipal: 'prise_masse',
+      objectifs: ['prise_masse'],
+      seancesParSemaine: 4,
+      sallePrefereeId: FULL_GYM.id,
+      dureeMaxSeanceMin: 60,
+    };
+    const optsMass = generateThreeProgrammes(profileMass4, [FULL_GYM], DEFAULT_PREFS);
+    for (const opt of optsMass) {
+      const isolations = getAllExercises(opt).filter((ex) =>
+        /\b(lateral raise|rear lateral raise|hammer curl|biceps? curl|triceps? extension|tricep extension|leg curl|leg extension|calf raise|crunch)\b/i.test(
+          ex.nom,
+        ) && !/curl to shoulder press/i.test(ex.nom),
+      );
+      expect(isolations.length).toBeGreaterThan(0);
+      for (const iso of isolations) {
+        expect(iso.repetitionsMin).toBeGreaterThanOrEqual(10);
+        expect(iso.repetitionsMax).toBeGreaterThanOrEqual(12);
+      }
+    }
+
+    const profileForce6: UserProfile = {
+      ...createDefaultUserProfile(),
+      niveau: 'avance',
+      objectifPrincipal: 'force',
+      objectifs: ['force'],
+      prioritesMusculaires: [],
+      seancesParSemaine: 6,
+      sallePrefereeId: FULL_GYM.id,
+      dureeMaxSeanceMin: 75,
+    };
+    const optsForce6 = generateThreeProgrammes(profileForce6, [FULL_GYM], DEFAULT_PREFS);
+    const objForce6 = optsForce6.find((o) => o.strategie === 'objectif')!;
+    const forceIsolations = getAllExercises(objForce6).filter((ex) =>
+      /\b(lateral raise|rear lateral raise|calf raise|round arm|shrug)\b/i.test(ex.nom),
+    );
+    expect(forceIsolations.length).toBeGreaterThan(0);
+    for (const iso of forceIsolations) {
+      expect(iso.repetitionsMin).toBeGreaterThanOrEqual(6);
+      expect(iso.repetitionsMax).toBeGreaterThanOrEqual(10);
+    }
+    const forceCompounds = getAllExercises(objForce6).filter((ex) =>
+      /\b(bench press|squat|romanian deadlift|military press|row|pulldown)\b/i.test(ex.nom) &&
+      !/rear delt row/i.test(ex.nom),
+    );
+    expect(forceCompounds.length).toBeGreaterThan(0);
+    for (const comp of forceCompounds) {
+      expect(comp.repetitionsMax).toBeLessThanOrEqual(6);
+    }
+  });
+
+  it('conserve les priorités Pectoraux > Bras en Force 4 jours sans injecter Pectoraux dans Bas du corps', () => {
+    const profileForcePrio: UserProfile = {
+      ...createDefaultUserProfile(),
+      niveau: 'intermediaire',
+      objectifPrincipal: 'force',
+      objectifs: ['force', 'endurance', 'perte_graisse'],
+      prioritesMusculaires: ['Pectoraux', 'Bras'],
+      seancesParSemaine: 4,
+      sallePrefereeId: FULL_GYM.id,
+      dureeMaxSeanceMin: 65,
+    };
+
+    const opts = generateThreeProgrammes(profileForcePrio, [FULL_GYM], DEFAULT_PREFS);
+    const obj = opts.find((o) => o.strategie === 'objectif')!;
+
+    expect(obj.equilibrePousseeTirage?.equilibre).toBe(true);
+
+    const pecsSets = getAllExercises(obj)
+      .filter((e) => e.categorie === 'Pectoraux')
+      .reduce((s, e) => s + e.nombreSeries, 0);
+    const bicepsSets = getAllExercises(obj)
+      .filter((e) => e.musclesPrincipaux.includes('Biceps'))
+      .reduce((s, e) => s + e.nombreSeries, 0);
+    const tricepsSets = getAllExercises(obj)
+      .filter((e) => e.musclesPrincipaux.includes('Triceps'))
+      .reduce((s, e) => s + e.nombreSeries, 0);
+
+    expect(pecsSets).toBeGreaterThan(0);
+    expect(bicepsSets).toBeGreaterThan(0);
+    expect(tricepsSets).toBeGreaterThan(0);
+
+    for (const day of obj.days) {
+      if (day.nom.toLowerCase().includes('bas du corps')) {
+        for (const ex of day.exercices) {
+          expect(['Cuisses & Fessiers', 'Mollets', 'Abdominaux']).toContain(ex.categorie);
+        }
+      }
+    }
+  });
+
+  it('valide les 10 profils de l’audit sur les 3 stratégies (sécurité, matériel, priorités et cohérence des splits)', () => {
+    const base = createDefaultUserProfile();
+    const auditProfiles: Array<{ label: string; gym: Salle; profile: UserProfile }> = [
+      {
+        label: '1. Débutant 2j matériel limité',
+        gym: LIMITED_GYM,
+        profile: {
+          ...base,
+          niveau: 'debutant',
+          seancesParSemaine: 2,
+          objectifPrincipal: 'remise_en_forme',
+          objectifs: ['remise_en_forme'],
+          sallePrefereeId: LIMITED_GYM.id,
+          dureeMaxSeanceMin: 50,
+        },
+      },
+      {
+        label: '2. Débutant 3j salle complète',
+        gym: FULL_GYM,
+        profile: {
+          ...base,
+          niveau: 'debutant',
+          seancesParSemaine: 3,
+          objectifPrincipal: 'remise_en_forme',
+          objectifs: ['remise_en_forme'],
+          sallePrefereeId: FULL_GYM.id,
+          dureeMaxSeanceMin: 60,
+        },
+      },
+      {
+        label: '3. Intermédiaire 4j prise de masse',
+        gym: FULL_GYM,
+        profile: {
+          ...base,
+          niveau: 'intermediaire',
+          seancesParSemaine: 4,
+          objectifPrincipal: 'prise_masse',
+          objectifs: ['prise_masse'],
+          sallePrefereeId: FULL_GYM.id,
+          dureeMaxSeanceMin: 60,
+        },
+      },
+      {
+        label: '4. Intermédiaire 5j Épaules > Dos',
+        gym: FULL_GYM,
+        profile: {
+          ...base,
+          niveau: 'intermediaire',
+          seancesParSemaine: 5,
+          objectifPrincipal: 'prise_masse',
+          objectifs: ['prise_masse'],
+          prioritesMusculaires: ['Épaules', 'Dos'],
+          sallePrefereeId: FULL_GYM.id,
+          dureeMaxSeanceMin: 60,
+        },
+      },
+      {
+        label: '5. Confirmé 6j Force',
+        gym: FULL_GYM,
+        profile: {
+          ...base,
+          niveau: 'avance',
+          seancesParSemaine: 6,
+          objectifPrincipal: 'force',
+          objectifs: ['force'],
+          sallePrefereeId: FULL_GYM.id,
+          dureeMaxSeanceMin: 75,
+        },
+      },
+      {
+        label: '6. Domicile haltères + banc',
+        gym: HOME_INCLINE_GYM,
+        profile: {
+          ...base,
+          niveau: 'intermediaire',
+          seancesParSemaine: 3,
+          objectifPrincipal: 'prise_masse',
+          objectifs: ['prise_masse'],
+          sallePrefereeId: HOME_INCLINE_GYM.id,
+          dureeMaxSeanceMin: 60,
+        },
+      },
+      {
+        label: '7. Poids du corps uniquement',
+        gym: BODYWEIGHT_ONLY_GYM,
+        profile: {
+          ...base,
+          niveau: 'intermediaire',
+          seancesParSemaine: 3,
+          objectifPrincipal: 'perte_graisse',
+          objectifs: ['perte_graisse'],
+          sallePrefereeId: BODYWEIGHT_ONLY_GYM.id,
+          dureeMaxSeanceMin: 45,
+        },
+      },
+      {
+        label: '8. Limitations combinées',
+        gym: FULL_GYM,
+        profile: {
+          ...base,
+          niveau: 'intermediaire',
+          seancesParSemaine: 3,
+          objectifPrincipal: 'prise_masse',
+          objectifs: ['prise_masse'],
+          limitations: ['epaules', 'bas_du_dos', 'genoux'],
+          sallePrefereeId: FULL_GYM.id,
+          dureeMaxSeanceMin: 60,
+        },
+      },
+      {
+        label: '9. Peu de temps (25 min max)',
+        gym: FULL_GYM,
+        profile: {
+          ...base,
+          niveau: 'intermediaire',
+          seancesParSemaine: 4,
+          objectifPrincipal: 'prise_masse',
+          objectifs: ['prise_masse'],
+          sallePrefereeId: FULL_GYM.id,
+          dureeMaxSeanceMin: 25,
+        },
+      },
+      {
+        label: '10. Objectifs multiples + Pectoraux > Bras',
+        gym: FULL_GYM,
+        profile: {
+          ...base,
+          niveau: 'avance',
+          seancesParSemaine: 4,
+          objectifPrincipal: 'force',
+          objectifs: ['force', 'endurance', 'perte_graisse'],
+          prioritesMusculaires: ['Pectoraux', 'Bras'],
+          sallePrefereeId: FULL_GYM.id,
+          dureeMaxSeanceMin: 65,
+        },
+      },
+    ];
+
+    for (const { gym, profile } of auditProfiles) {
+      const allowed = new Set(getSalleEffectiveMateriels(gym));
+      const opts = generateThreeProgrammes(profile, [gym], DEFAULT_PREFS);
+      expect(opts).toHaveLength(3);
+
+      for (const opt of opts) {
+        for (const ex of getAllExercises(opt)) {
+          const catItem = EXERCICES_BY_ID.get(ex.exerciceId)!;
+          expect(catItem).toBeDefined();
+          expect(canPerformExerciseInSalle(catItem, allowed)).toBe(true);
+          expect(assessExerciseSafety(catItem, profile.limitations).verdict).toBe('compatible');
+        }
+
+        for (const day of opt.days) {
+          const lowerName = day.nom.toLowerCase();
+          if (lowerName.includes('bas du corps') || lowerName.includes('bas efficience')) {
+            for (const ex of day.exercices) {
+              expect(['Cuisses & Fessiers', 'Mollets', 'Abdominaux']).toContain(ex.categorie);
+            }
+          }
+          if (lowerName.includes('haut du corps') || lowerName.includes('haut efficience')) {
+            for (const ex of day.exercices) {
+              expect(['Pectoraux', 'Dos', 'Épaules', 'Bras', 'Abdominaux']).toContain(ex.categorie);
+            }
+          }
+        }
+      }
+
+      const objOpt = opts.find((o) => o.strategie === 'objectif')!;
+      for (const prio of profile.prioritesMusculaires) {
+        const directPrioSets = getAllExercises(objOpt)
+          .filter((ex) => ex.categorie === prio || ex.musclesPrincipaux.includes(prio))
+          .reduce((s, ex) => s + ex.nombreSeries, 0);
+        expect(directPrioSets).toBeGreaterThan(0);
+      }
+    }
+  });
+});
+
+const FULL_CATALOG_GYM: Salle = {
+  id: 10,
+  nom: 'Salle complète (catalogue complet)',
+  materiels: SALLE_ALL_EQUIPMENT_NAMES,
+};
+
+const BAND_ONLY_GYM: Salle = {
+  id: 11,
+  nom: 'Élastiques uniquement',
+  materiels: ['Élastiques'],
+};
+
+const LIMITED_BAND_DUMBBELL_GYM: Salle = {
+  id: 12,
+  nom: 'Domicile limité (Haltères + Élastiques + Sol)',
+  materiels: ['Poids du corps (sol)', 'Haltères', 'Élastiques'],
+};
+
+describe('Lot 2 — Correction du biais matériel de la stratégie Optimisé', () => {
+  it('dissocie les élastiques du poids du corps dans getTransitionCategory et reste rétrocompatible', () => {
+    expect(getTransitionCategory('Élastique')).toBe('elastiques');
+    expect(getTransitionCategory('Poids du corps')).toBe('corps');
+    expect(getTransitionCategory('Barre')).toBe('barres');
+    expect(getTransitionCategory('Haltères')).toBe('halteres');
+    expect(getTransitionCategory('Poulie')).toBe('poulies');
+    expect(getTransitionCategory('Machine guidée')).toBe('machines');
+
+    // Rétrocompatibilité si un profil sauvegardé ne contient pas elastiquesSec
+    const legacySettings = {
+      pouliesSec: 45,
+      barresSec: 75,
+      halteresSec: 45,
+      machinesSec: 35,
+      corpsSec: 20,
+      memeMaterielPourcent: 35,
+    };
+    expect(getSetupSecondsForCategory('elastiques', legacySettings)).toBeGreaterThanOrEqual(25);
+
+    const bandItem = EXERCICES_CATALOG.find((e) => e.materiel === 'Élastique')!;
+    const bwItem = EXERCICES_CATALOG.find((e) => e.materiel === 'Poids du corps')!;
+    const breakdown = estimateWorkoutBreakdown(
+      [
+        {
+          exerciceId: bandItem.id,
+          nom: bandItem.nom,
+          materiel: bandItem.materiel,
+          ordre: 1,
+          nombreSeries: 3,
+          repetitionsMin: 10,
+          repetitionsMax: 12,
+          muscles: bandItem.muscles,
+        },
+        {
+          exerciceId: bwItem.id,
+          nom: bwItem.nom,
+          materiel: bwItem.materiel,
+          ordre: 2,
+          nombreSeries: 3,
+          repetitionsMin: 10,
+          repetitionsMax: 12,
+          muscles: bwItem.muscles,
+        },
+      ],
+      90,
+      DEFAULT_TRANSITION_SETTINGS,
+    );
+    expect(breakdown.stationSwitchesCount).toBe(1);
+    expect(breakdown.byCategoryStationCount.elastiques).toBe(1);
+    expect(breakdown.byCategoryStationCount.corps).toBe(1);
+  });
+
+  it('privilégie barres/haltères/machines/poulies en salle complète pour Force (6 jours) sans élastiques ni figures acrobatiques', () => {
+    const profile: UserProfile = {
+      ...createDefaultUserProfile(),
+      niveau: 'avance',
+      objectifPrincipal: 'force',
+      objectifs: ['force'],
+      seancesParSemaine: 6,
+      sallePrefereeId: FULL_CATALOG_GYM.id,
+      dureeMaxSeanceMin: 75,
+    };
+
+    const [eq, opt, obj] = generateThreeProgrammes(profile, [FULL_CATALOG_GYM], DEFAULT_PREFS);
+    const optExercises = getAllExercises(opt);
+
+    const loadableCats = new Set(['barres', 'halteres', 'machines', 'poulies']);
+    const loadableCount = optExercises.filter((e) =>
+      loadableCats.has(getTransitionCategory(e.materiel)),
+    ).length;
+    const bandCount = optExercises.filter(
+      (e) => getTransitionCategory(e.materiel) === 'elastiques',
+    ).length;
+
+    expect(bandCount).toBe(0);
+    expect(loadableCount).toBe(optExercises.length);
+    for (const ex of optExercises) {
+      expect(ex.nom).not.toMatch(/push-up \(wall\)|korean dip|muscle[- ]?up|one hand pull/i);
+    }
+
+    expect(opt.changementsMaterielTotal!).toBeLessThanOrEqual(eq.changementsMaterielTotal!);
+
+    // Distinction réelle entre les 3 stratégies
+    const eqIds = new Set(getAllExercises(eq).map((e) => e.exerciceId));
+    const optIds = new Set(optExercises.map((e) => e.exerciceId));
+    const objIds = new Set(getAllExercises(obj).map((e) => e.exerciceId));
+    expect([...optIds].some((id) => !eqIds.has(id))).toBe(true);
+    expect([...objIds].some((id) => !optIds.has(id))).toBe(true);
+  });
+
+  it('privilégie le matériel chargeable en salle complète pour Prise de masse (4 jours) tout en optimisant les transitions', () => {
+    const profile: UserProfile = {
+      ...createDefaultUserProfile(),
+      niveau: 'intermediaire',
+      objectifPrincipal: 'prise_masse',
+      objectifs: ['prise_masse', 'force'],
+      prioritesMusculaires: ['Pectoraux', 'Dos'],
+      seancesParSemaine: 4,
+      sallePrefereeId: FULL_CATALOG_GYM.id,
+      dureeMaxSeanceMin: 60,
+    };
+
+    const [eq, opt, obj] = generateThreeProgrammes(profile, [FULL_CATALOG_GYM], DEFAULT_PREFS);
+    const optExercises = getAllExercises(opt);
+
+    const loadableCats = new Set(['barres', 'halteres', 'machines', 'poulies']);
+    const mainStrengthExercises = optExercises.filter(
+      (e) => e.categorie !== 'Abdominaux' && e.categorie !== 'Cardio',
+    );
+    const mainLoadableCount = mainStrengthExercises.filter((e) =>
+      loadableCats.has(getTransitionCategory(e.materiel)),
+    ).length;
+
+    expect(mainLoadableCount).toBe(mainStrengthExercises.length);
+    expect(
+      optExercises.filter((e) => getTransitionCategory(e.materiel) === 'elastiques').length,
+    ).toBe(0);
+    for (const ex of optExercises) {
+      expect(ex.nom).not.toMatch(/push-up \(wall\)|korean dip|muscle[- ]?up|band bench press/i);
+    }
+
+    expect(opt.changementsMaterielTotal!).toBeLessThanOrEqual(eq.changementsMaterielTotal!);
+    expect(opt.changementsMaterielTotal!).toBeLessThanOrEqual(obj.changementsMaterielTotal!);
+  });
+
+  it('reste adapté à un débutant avec matériel limité sans figures avancées ni contournement', () => {
+    const profile: UserProfile = {
+      ...createDefaultUserProfile(),
+      niveau: 'debutant',
+      objectifPrincipal: 'remise_en_forme',
+      objectifs: ['remise_en_forme'],
+      seancesParSemaine: 3,
+      sallePrefereeId: LIMITED_BAND_DUMBBELL_GYM.id,
+      dureeMaxSeanceMin: 50,
+    };
+
+    const allowed = new Set(getSalleEffectiveMateriels(LIMITED_BAND_DUMBBELL_GYM));
+    const opts = generateThreeProgrammes(profile, [LIMITED_BAND_DUMBBELL_GYM], DEFAULT_PREFS);
+    const opt = opts.find((o) => o.strategie === 'optimise')!;
+    const exercises = getAllExercises(opt);
+
+    expect(exercises.length).toBeGreaterThan(0);
+    expect(exercises.some((e) => getTransitionCategory(e.materiel) === 'halteres')).toBe(true);
+
+    for (const ex of exercises) {
+      const catItem = EXERCICES_BY_ID.get(ex.exerciceId)!;
+      expect(canPerformExerciseInSalle(catItem, allowed)).toBe(true);
+      expect(ex.nom).not.toMatch(/korean dip|muscle[- ]?up|front lever|back lever|handstand/i);
+    }
+  });
+
+  it('ne pénalise pas une salle équipée uniquement d’élastiques ni une salle poids du corps seul', () => {
+    const bandProfile: UserProfile = {
+      ...createDefaultUserProfile(),
+      niveau: 'intermediaire',
+      objectifPrincipal: 'prise_masse',
+      objectifs: ['prise_masse'],
+      seancesParSemaine: 3,
+      sallePrefereeId: BAND_ONLY_GYM.id,
+      dureeMaxSeanceMin: 50,
+    };
+
+    const allowedBand = new Set(getSalleEffectiveMateriels(BAND_ONLY_GYM));
+    const bandOpts = generateThreeProgrammes(bandProfile, [BAND_ONLY_GYM], DEFAULT_PREFS);
+    const bandOpt = bandOpts.find((o) => o.strategie === 'optimise')!;
+    const bandExercises = getAllExercises(bandOpt);
+    expect(bandExercises.length).toBeGreaterThanOrEqual(10);
+    for (const ex of bandExercises) {
+      expect(ex.materiel).toBe('Élastique');
+      expect(canPerformExerciseInSalle(EXERCICES_BY_ID.get(ex.exerciceId)!, allowedBand)).toBe(true);
+    }
+
+    const bwProfile: UserProfile = {
+      ...createDefaultUserProfile(),
+      niveau: 'intermediaire',
+      objectifPrincipal: 'perte_graisse',
+      objectifs: ['perte_graisse'],
+      seancesParSemaine: 3,
+      sallePrefereeId: BODYWEIGHT_ONLY_GYM.id,
+      dureeMaxSeanceMin: 45,
+    };
+
+    const allowedBw = new Set(getSalleEffectiveMateriels(BODYWEIGHT_ONLY_GYM));
+    const bwOpts = generateThreeProgrammes(bwProfile, [BODYWEIGHT_ONLY_GYM], DEFAULT_PREFS);
+    const bwOpt = bwOpts.find((o) => o.strategie === 'optimise')!;
+    const bwExercises = getAllExercises(bwOpt);
+    expect(bwExercises.length).toBeGreaterThanOrEqual(8);
+    for (const ex of bwExercises) {
+      expect(canPerformExerciseInSalle(EXERCICES_BY_ID.get(ex.exerciceId)!, allowedBw)).toBe(true);
+    }
+  });
+
+  it('respecte strictement les limitations physiques combinées sur Optimisé et accepte élastiques/poids du corps quand seuls compatibles', () => {
+    const profile: UserProfile = {
+      ...createDefaultUserProfile(),
+      niveau: 'intermediaire',
+      objectifPrincipal: 'prise_masse',
+      objectifs: ['prise_masse'],
+      limitations: ['epaules', 'bas_du_dos', 'genoux', 'poignets_coudes'],
+      seancesParSemaine: 3,
+      sallePrefereeId: FULL_CATALOG_GYM.id,
+      dureeMaxSeanceMin: 55,
+    };
+
+    const allowed = new Set(getSalleEffectiveMateriels(FULL_CATALOG_GYM));
+    const opts = generateThreeProgrammes(profile, [FULL_CATALOG_GYM], DEFAULT_PREFS);
+
+    for (const opt of opts) {
+      for (const ex of getAllExercises(opt)) {
+        const catItem = EXERCICES_BY_ID.get(ex.exerciceId)!;
+        expect(canPerformExerciseInSalle(catItem, allowed)).toBe(true);
+        expect(assessExerciseSafety(catItem, profile.limitations).verdict).toBe('compatible');
+      }
+    }
+  });
+});
+
+describe('Lot 4 — Prise en compte cohérente des objectifs secondaires et tertiaires', () => {
+  const getIsoExercises = (opt: GeneratedProgrammeOption) =>
+    getAllExercises(opt).filter((e) => {
+      const n = e.nom.toLowerCase();
+      return (
+        e.categorie !== 'Cardio' &&
+        (e.categorie === 'Bras' ||
+          /curl|lateral raise|pushdown|extension|fly|calf/.test(n)) &&
+        !/bench press|squat|deadlift|row|pulldown/.test(n)
+      );
+    });
+
+  const assertCommonInvariants = (
+    opts: GeneratedProgrammeOption[],
+    profile: UserProfile,
+    gym: Salle,
+  ) => {
+    expect(opts).toHaveLength(3);
+    const allowed = new Set(getSalleEffectiveMateriels(gym));
+    for (const opt of opts) {
+      expect(opt.objectifsUtilises).toEqual(profile.objectifs);
+      for (const day of opt.days) {
+        expect(day.dureeEstimeeMin).toBeLessThanOrEqual(profile.dureeMaxSeanceMin);
+        for (const ex of day.exercices) {
+          expect(ex.nombreSeries).toBeGreaterThanOrEqual(2);
+          expect(ex.repetitionsMin).toBeGreaterThanOrEqual(3);
+          expect(ex.repetitionsMax).toBeGreaterThan(ex.repetitionsMin);
+          const catItem = EXERCICES_BY_ID.get(ex.exerciceId)!;
+          expect(canPerformExerciseInSalle(catItem, allowed)).toBe(true);
+          expect(assessExerciseSafety(catItem, profile.limitations).verdict).toBe('compatible');
+        }
+      }
+      for (const prio of profile.prioritesMusculaires) {
+        const covered = getAllExercises(opt).some(
+          (ex) => ex.categorie === prio || ex.musclesPrincipaux.includes(prio),
+        );
+        expect(covered).toBe(true);
+      }
+    }
+
+    // Les 3 stratégies restent réellement distinctes
+    const [eq, opt, obj] = opts;
+    const eqIds = new Set(getAllExercises(eq).map((e) => e.exerciceId));
+    const optIds = new Set(getAllExercises(opt).map((e) => e.exerciceId));
+    const objIds = new Set(getAllExercises(obj).map((e) => e.exerciceId));
+    expect([...optIds].some((id) => !eqIds.has(id))).toBe(true);
+    expect([...objIds].some((id) => !optIds.has(id))).toBe(true);
+    expect(opt.changementsMaterielTotal!).toBeLessThanOrEqual(eq.changementsMaterielTotal!);
+  };
+
+  it('1. Force > Prise de masse > Endurance : préserve la dominance Force tout en intégrant M2 et E3 sur les 3 stratégies', () => {
+    const baseProfile: UserProfile = {
+      ...createDefaultUserProfile(),
+      niveau: 'intermediaire',
+      objectifPrincipal: 'force',
+      objectifs: ['force'],
+      prioritesMusculaires: ['Pectoraux', 'Dos'],
+      seancesParSemaine: 4,
+      sallePrefereeId: FULL_CATALOG_GYM.id,
+      dureeMaxSeanceMin: 65,
+    };
+    const twoGoalProfile: UserProfile = {
+      ...baseProfile,
+      objectifs: ['force', 'prise_masse'],
+    };
+    const threeGoalProfile: UserProfile = {
+      ...baseProfile,
+      objectifs: ['force', 'prise_masse', 'endurance'],
+    };
+
+    const singleOpts = generateThreeProgrammes(baseProfile, [FULL_CATALOG_GYM], DEFAULT_PREFS);
+    const twoOpts = generateThreeProgrammes(twoGoalProfile, [FULL_CATALOG_GYM], DEFAULT_PREFS);
+    const threeOpts = generateThreeProgrammes(threeGoalProfile, [FULL_CATALOG_GYM], DEFAULT_PREFS);
+
+    assertCommonInvariants(singleOpts, baseProfile, FULL_CATALOG_GYM);
+    assertCommonInvariants(threeOpts, threeGoalProfile, FULL_CATALOG_GYM);
+
+    // Le profil enregistré n'a pas été modifié
+    expect(threeGoalProfile.objectifPrincipal).toBe('force');
+    expect(threeGoalProfile.objectifs).toEqual(['force', 'prise_masse', 'endurance']);
+
+    for (let i = 0; i < 3; i++) {
+      const s1 = singleOpts[i];
+      const s2 = twoOpts[i];
+      const s3 = threeOpts[i];
+
+      // Dominance de Force sur les composés principaux et les repos
+      expect(s3.reposSec).toBeGreaterThanOrEqual(115);
+      expect(s3.days[0].exercices[0].repetitionsMax).toBeLessThanOrEqual(7);
+
+      // Hiérarchie cohérente des repos : Force seul > Force+Masse > Force+Masse+Endurance
+      expect(s2.reposSec).toBeLessThan(s1.reposSec);
+      expect(s3.reposSec).toBeLessThan(s2.reposSec);
+
+      // L'objectif secondaire Masse relève les répétitions d'isolation et le tertiaire Endurance nuance encore légèrement
+      const iso1 = getIsoExercises(s1)[0];
+      const iso2 = getIsoExercises(s2)[0];
+      const iso3 = getIsoExercises(s3)[0];
+      expect(iso2.repetitionsMax).toBeGreaterThan(iso1.repetitionsMax);
+      expect(iso3.repetitionsMax).toBeGreaterThanOrEqual(iso2.repetitionsMax);
+    }
+
+    // Sur Orienté objectif, Masse secondaire conserve davantage de volume d'accessoires que Force seul
+    const objSingleSets = getAllExercises(singleOpts[2]).reduce((a, e) => a + e.nombreSeries, 0);
+    const objThreeSets = getAllExercises(threeOpts[2]).reduce((a, e) => a + e.nombreSeries, 0);
+    expect(objThreeSets).toBeGreaterThan(objSingleSets);
+  });
+
+  it('2. Prise de masse > Force > Perte de graisse : garde l’hypertrophie dominante avec biais force (M+F) puis finition métabolique (G)', () => {
+    const baseProfile: UserProfile = {
+      ...createDefaultUserProfile(),
+      niveau: 'intermediaire',
+      objectifPrincipal: 'prise_masse',
+      objectifs: ['prise_masse'],
+      prioritesMusculaires: ['Pectoraux', 'Dos'],
+      seancesParSemaine: 4,
+      sallePrefereeId: FULL_CATALOG_GYM.id,
+      dureeMaxSeanceMin: 65,
+    };
+    const twoGoalProfile: UserProfile = {
+      ...baseProfile,
+      objectifs: ['prise_masse', 'force'],
+    };
+    const threeGoalProfile: UserProfile = {
+      ...baseProfile,
+      objectifs: ['prise_masse', 'force', 'perte_graisse'],
+    };
+
+    const singleOpts = generateThreeProgrammes(baseProfile, [FULL_CATALOG_GYM], DEFAULT_PREFS);
+    const twoOpts = generateThreeProgrammes(twoGoalProfile, [FULL_CATALOG_GYM], DEFAULT_PREFS);
+    const threeOpts = generateThreeProgrammes(threeGoalProfile, [FULL_CATALOG_GYM], DEFAULT_PREFS);
+
+    assertCommonInvariants(threeOpts, threeGoalProfile, FULL_CATALOG_GYM);
+
+    for (let i = 0; i < 3; i++) {
+      const s1 = singleOpts[i];
+      const s2 = twoOpts[i];
+      const s3 = threeOpts[i];
+
+      // Masse reste dominante : pas de dérive cardio excessif ni repos trop courts
+      expect(s3.reposSec).toBeGreaterThanOrEqual(85);
+      expect(s3.reposSec).toBeLessThanOrEqual(115);
+
+      // Force en secondaire augmente le repos par rapport à Masse seul ; Perte de graisse en tertiaire le modère de 5s
+      expect(s2.reposSec).toBeGreaterThan(s1.reposSec);
+      expect(s3.reposSec).toBeLessThan(s2.reposSec);
+      expect(s3.reposSec).toBeGreaterThanOrEqual(s1.reposSec);
+
+      // Force en secondaire abaisse la plage de reps sur les premiers composés ; Perte de graisse tertiaire ajoute un finisher cardio mesuré
+      expect(s2.days[0].exercices[0].repetitionsMin).toBeLessThanOrEqual(
+        s1.days[0].exercices[0].repetitionsMin,
+      );
+      expect(getAllExercises(s1).some((e) => e.categorie === 'Cardio')).toBe(false);
+      expect(getAllExercises(s3).some((e) => e.categorie === 'Cardio')).toBe(true);
+    }
+  });
+
+  it('3. Perte de graisse > Endurance > Force : préserve la dominante métabolique tout en intégrant Endurance puis Force sur les 3 stratégies', () => {
+    const baseProfile: UserProfile = {
+      ...createDefaultUserProfile(),
+      niveau: 'intermediaire',
+      objectifPrincipal: 'perte_graisse',
+      objectifs: ['perte_graisse'],
+      prioritesMusculaires: ['Pectoraux', 'Dos'],
+      seancesParSemaine: 4,
+      sallePrefereeId: FULL_CATALOG_GYM.id,
+      dureeMaxSeanceMin: 60,
+    };
+    const twoGoalProfile: UserProfile = {
+      ...baseProfile,
+      objectifs: ['perte_graisse', 'endurance'],
+    };
+    const threeGoalProfile: UserProfile = {
+      ...baseProfile,
+      objectifs: ['perte_graisse', 'endurance', 'force'],
+    };
+
+    const singleOpts = generateThreeProgrammes(baseProfile, [FULL_CATALOG_GYM], DEFAULT_PREFS);
+    const twoOpts = generateThreeProgrammes(twoGoalProfile, [FULL_CATALOG_GYM], DEFAULT_PREFS);
+    const threeOpts = generateThreeProgrammes(threeGoalProfile, [FULL_CATALOG_GYM], DEFAULT_PREFS);
+
+    assertCommonInvariants(threeOpts, threeGoalProfile, FULL_CATALOG_GYM);
+
+    for (let i = 0; i < 3; i++) {
+      const s1 = singleOpts[i];
+      const s2 = twoOpts[i];
+      const s3 = threeOpts[i];
+
+      // Repos reste métabolique (<= 65s) : Force tertiaire ne prend jamais le dessus
+      expect(s3.reposSec).toBeLessThanOrEqual(65);
+      expect(s2.reposSec).toBeLessThan(s1.reposSec);
+      expect(s3.reposSec).toBeGreaterThan(s2.reposSec);
+      expect(s3.reposSec).toBeLessThanOrEqual(s1.reposSec);
+
+      // Endurance secondaire augmente les répétitions par rapport à Perte de graisse seul
+      expect(s2.days[0].exercices[0].repetitionsMax).toBeGreaterThan(
+        s1.days[0].exercices[0].repetitionsMax,
+      );
+      // Force tertiaire ramène les composés principaux en plage plus tonique (9-12) tout en gardant les isolations hautes (Endurance)
+      expect(s3.days[0].exercices[0].repetitionsMax).toBeLessThan(
+        s2.days[0].exercices[0].repetitionsMax,
+      );
+      expect(getIsoExercises(s3)[0].repetitionsMax).toBeGreaterThan(
+        s3.days[0].exercices[0].repetitionsMax,
+      );
+      expect(getAllExercises(s3).some((e) => e.categorie === 'Cardio')).toBe(true);
+    }
+  });
+
+  it('4. Endurance > Prise de masse > Force : conserve la signature endurance sans glisser vers des repos force', () => {
+    const baseProfile: UserProfile = {
+      ...createDefaultUserProfile(),
+      niveau: 'intermediaire',
+      objectifPrincipal: 'endurance',
+      objectifs: ['endurance'],
+      prioritesMusculaires: ['Pectoraux', 'Dos'],
+      seancesParSemaine: 4,
+      sallePrefereeId: FULL_CATALOG_GYM.id,
+      dureeMaxSeanceMin: 60,
+    };
+    const twoGoalProfile: UserProfile = {
+      ...baseProfile,
+      objectifs: ['endurance', 'prise_masse'],
+    };
+    const threeGoalProfile: UserProfile = {
+      ...baseProfile,
+      objectifs: ['endurance', 'prise_masse', 'force'],
+    };
+
+    const singleOpts = generateThreeProgrammes(baseProfile, [FULL_CATALOG_GYM], DEFAULT_PREFS);
+    const twoOpts = generateThreeProgrammes(twoGoalProfile, [FULL_CATALOG_GYM], DEFAULT_PREFS);
+    const threeOpts = generateThreeProgrammes(threeGoalProfile, [FULL_CATALOG_GYM], DEFAULT_PREFS);
+
+    assertCommonInvariants(threeOpts, threeGoalProfile, FULL_CATALOG_GYM);
+
+    for (let i = 0; i < 3; i++) {
+      const s1 = singleOpts[i];
+      const s2 = twoOpts[i];
+      const s3 = threeOpts[i];
+
+      // Endurance reste dominante : repos <= 65s, jamais 90-150s
+      expect(s3.reposSec).toBeLessThanOrEqual(65);
+      expect(s2.reposSec).toBeGreaterThan(s1.reposSec);
+      expect(s3.reposSec).toBeGreaterThan(s2.reposSec);
+
+      // Répétitions graduellement modulées sans contradiction : seul (15-20) > Masse (12-15) > Masse+Force (10-13) sur le 1er composé
+      expect(s1.days[0].exercices[0].repetitionsMax).toBeGreaterThan(
+        s2.days[0].exercices[0].repetitionsMax,
+      );
+      expect(s2.days[0].exercices[0].repetitionsMax).toBeGreaterThan(
+        s3.days[0].exercices[0].repetitionsMax,
+      );
+      // Les isolations restent orientées endurance (>= 15 reps max)
+      expect(getIsoExercises(s3)[0].repetitionsMax).toBeGreaterThanOrEqual(15);
+    }
+  });
+
+  it('5. Objectif principal seul : fonctionne proprement pour chaque objectif et respecte limitations + matériel limité sans faux avertissement cardio', () => {
+    const goals: Array<UserProfile['objectifPrincipal']> = [
+      'force',
+      'prise_masse',
+      'perte_graisse',
+      'endurance',
+    ];
+
+    for (const g of goals) {
+      const profile: UserProfile = {
+        ...createDefaultUserProfile(),
+        niveau: 'intermediaire',
+        objectifPrincipal: g,
+        objectifs: [g],
+        prioritesMusculaires: ['Dos', 'Pectoraux'],
+        seancesParSemaine: 3,
+        sallePrefereeId: FULL_CATALOG_GYM.id,
+        dureeMaxSeanceMin: 60,
+      };
+      const opts = generateThreeProgrammes(profile, [FULL_CATALOG_GYM], DEFAULT_PREFS);
+      assertCommonInvariants(opts, profile, FULL_CATALOG_GYM);
+      expect(opts[0].rationale).not.toContain('hiérarchie :');
+    }
+
+    // Matériel limité sans machine cardio + limitations : aucun contournement ni faux avertissement cardio
+    const limitedProfile: UserProfile = {
+      ...createDefaultUserProfile(),
+      niveau: 'debutant',
+      objectifPrincipal: 'prise_masse',
+      objectifs: ['prise_masse', 'force', 'perte_graisse'],
+      limitations: ['bas_du_dos', 'genoux'],
+      prioritesMusculaires: ['Pectoraux', 'Dos'],
+      seancesParSemaine: 3,
+      sallePrefereeId: LIMITED_BAND_DUMBBELL_GYM.id,
+      dureeMaxSeanceMin: 50,
+    };
+    const limitedOpts = generateThreeProgrammes(
+      limitedProfile,
+      [LIMITED_BAND_DUMBBELL_GYM],
+      DEFAULT_PREFS,
+    );
+    const allowedLimited = new Set(getSalleEffectiveMateriels(LIMITED_BAND_DUMBBELL_GYM));
+    for (const opt of limitedOpts) {
+      expect(opt.objectifsUtilises).toEqual(['prise_masse', 'force', 'perte_graisse']);
+      expect(opt.musclesLimites?.some((m) => m.groupe === 'Cardio')).toBeFalsy();
+      for (const ex of getAllExercises(opt)) {
+        const catItem = EXERCICES_BY_ID.get(ex.exerciceId)!;
+        expect(canPerformExerciseInSalle(catItem, allowedLimited)).toBe(true);
+        expect(assessExerciseSafety(catItem, limitedProfile.limitations).verdict).toBe('compatible');
+      }
+    }
+  });
+});
+
+
+

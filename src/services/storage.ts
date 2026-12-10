@@ -308,11 +308,17 @@ function sanitizeTransitionSettings(raw: unknown): TransitionSettings | undefine
       ? sanitizePositiveInt(raw.executionSerieSec, 15, 180, 40)
       : undefined;
 
+  const elastiquesSec =
+    typeof raw.elastiquesSec === 'number' && Number.isFinite(raw.elastiquesSec)
+      ? sanitizePositiveInt(raw.elastiquesSec, 0, 1200, DEFAULT_TRANSITION_SETTINGS.elastiquesSec ?? 25)
+      : undefined;
+
   return {
     pouliesSec: sanitizePositiveInt(raw.pouliesSec, 0, 1200, DEFAULT_TRANSITION_SETTINGS.pouliesSec),
     barresSec: sanitizePositiveInt(raw.barresSec, 0, 1200, DEFAULT_TRANSITION_SETTINGS.barresSec),
     halteresSec: sanitizePositiveInt(raw.halteresSec, 0, 1200, DEFAULT_TRANSITION_SETTINGS.halteresSec),
     machinesSec: sanitizePositiveInt(raw.machinesSec, 0, 1200, DEFAULT_TRANSITION_SETTINGS.machinesSec),
+    ...(elastiquesSec !== undefined ? { elastiquesSec } : {}),
     corpsSec: sanitizePositiveInt(raw.corpsSec, 0, 1200, DEFAULT_TRANSITION_SETTINGS.corpsSec),
     memeMaterielPourcent: sanitizePositiveInt(
       raw.memeMaterielPourcent,
@@ -634,6 +640,17 @@ function sanitizeDurationLearning(raw: unknown): DurationLearningState {
         barresSecDelta: sanitizeSignedInt(rawComp.barresSecDelta, -120, 360, 0),
         halteresSecDelta: sanitizeSignedInt(rawComp.halteresSecDelta, -90, 240, 0),
         machinesSecDelta: sanitizeSignedInt(rawComp.machinesSecDelta, -60, 180, 0),
+        ...(typeof rawComp.elastiquesSecDelta === 'number' &&
+        Number.isFinite(rawComp.elastiquesSecDelta)
+          ? {
+              elastiquesSecDelta: sanitizeSignedInt(
+                rawComp.elastiquesSecDelta,
+                -60,
+                180,
+                0,
+              ),
+            }
+          : {}),
         corpsSecDelta: sanitizeSignedInt(rawComp.corpsSecDelta, -60, 180, 0),
         transitionDeltaSec: sanitizeSignedInt(rawComp.transitionDeltaSec, -20, 60, 0),
         executionFacteur:

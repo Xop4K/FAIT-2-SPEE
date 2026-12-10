@@ -217,7 +217,7 @@ export function ProgramGeneratorModal({
             {activeOption.volumeHebdoParMuscle.length > 0 && (
               <div className="pt-2 border-t border-white/[0.06] space-y-2">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-[#A1A1AA]">
-                  Volume hebdomadaire par groupe musculaire
+                  Volume hebdomadaire par groupe musculaire (séries directes)
                 </p>
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 text-xs tabular-nums">
                   {activeOption.volumeHebdoParMuscle.map((vol) => (
@@ -227,7 +227,12 @@ export function ProgramGeneratorModal({
                     >
                       <span className="text-[#F5F5F7] truncate">{vol.muscle}</span>
                       <span className="font-bold text-[#B794F6] shrink-0">
-                        {vol.series} s.
+                        {vol.seriesDirectes} s.
+                        {vol.seriesIndirectes > 0 && (
+                          <span className="ml-1 font-normal text-[10px] text-[#A1A1AA]">
+                            +{vol.seriesIndirectes} ind.
+                          </span>
+                        )}
                       </span>
                     </div>
                   ))}

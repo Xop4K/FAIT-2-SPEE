@@ -85,6 +85,7 @@ export interface DurationEstimationOptions {
   learning?: DurationLearningState;
   salle?: Salle | null;
   learningFactor?: number;
+  minRestSec?: number;
 }
 
 export const DEFAULT_TRANSITION_SETTINGS: TransitionSettings = {
@@ -92,6 +93,7 @@ export const DEFAULT_TRANSITION_SETTINGS: TransitionSettings = {
   barresSec: 75,
   halteresSec: 45,
   machinesSec: 35,
+  elastiquesSec: 25,
   corpsSec: 20,
   memeMaterielPourcent: 35,
   changementExerciceSec: 20,
@@ -104,6 +106,7 @@ export const DEFAULT_DURATION_LEARNING_COMPONENTS: DurationLearningComponents = 
   barresSecDelta: 0,
   halteresSecDelta: 0,
   machinesSecDelta: 0,
+  elastiquesSecDelta: 0,
   corpsSecDelta: 0,
   transitionDeltaSec: 0,
   executionFacteur: 1,
@@ -224,7 +227,6 @@ export function getTransitionCategory(materiel: string): TransitionCategory {
     eq === 'barre ez' ||
     eq === 'barre olympique' ||
     eq === 'trap bar' ||
-    eq === 'lesté' ||
     eq.includes('barre')
   ) {
     return 'barres';
@@ -248,7 +250,37 @@ export function getTransitionCategory(materiel: string): TransitionCategory {
   ) {
     return 'machines';
   }
+  if (
+    eq === 'élastique' ||
+    eq === 'elastique' ||
+    eq.includes('élastique') ||
+    eq.includes('elastique')
+  ) {
+    return 'elastiques';
+  }
   return 'corps';
+}
+
+export function getExerciseTransitionCategory(
+  ex: Pick<AdaptableExerciseInput, 'exerciceId' | 'materiel'>,
+): TransitionCategory {
+  const eq = ex.materiel.trim().toLowerCase();
+  if (eq === 'lesté' || eq === 'leste') {
+    const reqs = getExerciseEquipmentRequirements(ex.exerciceId);
+    const flat = reqs.flat();
+    if (
+      flat.some((item) =>
+        ['Barre droite', 'Barre olympique', 'Barre EZ', 'Trap bar'].includes(item),
+      )
+    ) {
+      return 'barres';
+    }
+    if (flat.includes('Haltères')) {
+      return 'halteres';
+    }
+    return 'corps';
+  }
+  return getTransitionCategory(ex.materiel);
 }
 
 export function getSetupSecondsForCategory(
@@ -264,6 +296,8 @@ export function getSetupSecondsForCategory(
       return settings.halteresSec;
     case 'machines':
       return settings.machinesSec;
+    case 'elastiques':
+      return settings.elastiquesSec ?? Math.max(settings.corpsSec, 25);
     case 'corps':
       return settings.corpsSec;
   }
@@ -330,6 +364,11 @@ export function getEffectiveTransitionSettings(
         merged.halteresSec = Math.max(merged.halteresSec, custom.tempsInstallationSec);
       } else if (cat === 'machines') {
         merged.machinesSec = Math.max(merged.machinesSec, custom.tempsInstallationSec);
+      } else if (cat === 'elastiques') {
+        merged.elastiquesSec = Math.max(
+          merged.elastiquesSec ?? Math.max(merged.corpsSec, 25),
+          custom.tempsInstallationSec,
+        );
       } else {
         merged.corpsSec = Math.max(merged.corpsSec, custom.tempsInstallationSec);
       }
@@ -342,7 +381,7 @@ export function getEffectiveTransitionSettings(
 export function getExerciseStationKey(
   ex: Pick<AdaptableExerciseInput, 'exerciceId' | 'materiel' | 'nom'>,
 ): string {
-  const cat = getTransitionCategory(ex.materiel);
+  const cat = getExerciseTransitionCategory(ex);
   const reqs = getExerciseEquipmentRequirements(ex.exerciceId);
   const firstClause = reqs[0] ?? [];
 
@@ -350,12 +389,15 @@ export function getExerciseStationKey(
     const specificMachine = firstClause[0] ?? ex.materiel;
     return `machines:${specificMachine}`;
   }
+  if (cat === 'elastiques') {
+    return 'elastiques:elastiques';
+  }
   if (cat === 'corps') {
     if (firstClause.includes('Barre de traction')) return 'corps:barre_traction';
     if (firstClause.includes('Barres parallèles / Dips')) return 'corps:dips';
     if (firstClause.includes('Banc à lombaires / GHD')) return 'corps:lombaires';
     if (firstClause.some((o) => o.startsWith('Banc'))) return 'corps:banc';
-    if (firstClause.includes('Élastiques')) return 'corps:elastiques';
+    if (firstClause.includes('Élastiques')) return 'elastiques:elastiques';
     return 'corps:sol';
   }
   if (cat === 'barres') {
@@ -459,6 +501,8 @@ function getLearnedCategoryDelta(
       return composantes.halteresSecDelta;
     case 'machines':
       return composantes.machinesSecDelta;
+    case 'elastiques':
+      return composantes.elastiquesSecDelta ?? 0;
     case 'corps':
       return composantes.corpsSecDelta;
   }
@@ -521,6 +565,7 @@ function emptyCategoryMap(): Record<TransitionCategory, number> {
     barres: 0,
     halteres: 0,
     machines: 0,
+    elastiques: 0,
     corps: 0,
   };
 }
@@ -572,7 +617,7 @@ export function estimateWorkoutBreakdown(
   const transitionDelta = composantes ? composantes.transitionDeltaSec : 0;
 
   const stations = exercises.map((ex) => getExerciseStationKey(ex));
-  const categories = exercises.map((ex) => getTransitionCategory(ex.materiel));
+  const categories = exercises.map((ex) => getExerciseTransitionCategory(ex));
 
   let workSec = 0;
   let rawWorkSec = 0;
@@ -947,6 +992,7 @@ export function learnDurationFromSeance(
     'barres',
     'halteres',
     'machines',
+    'elastiques',
     'corps',
   ];
 
@@ -993,6 +1039,10 @@ export function learnDurationFromSeance(
         comp.halteresSecDelta = Math.round(clamp(comp.halteresSecDelta + perStationStep, -90, 240));
       } else if (cat === 'machines') {
         comp.machinesSecDelta = Math.round(clamp(comp.machinesSecDelta + perStationStep, -60, 180));
+      } else if (cat === 'elastiques') {
+        comp.elastiquesSecDelta = Math.round(
+          clamp((comp.elastiquesSecDelta ?? 0) + perStationStep, -60, 180),
+        );
       } else {
         comp.corpsSecDelta = Math.round(clamp(comp.corpsSecDelta + perStationStep, -60, 180));
       }
@@ -1137,6 +1187,7 @@ function fitSubsetToTime(
   minSetsAllowed: number,
   transitions: TransitionSettings,
   learningOrOptions?: number | DurationLearningState | DurationEstimationOptions,
+  allowRestCompression = false,
 ): {
   items: Array<ScoredExercise & { adaptedSets: number }>;
   restSec: number;
@@ -1157,7 +1208,8 @@ function fitSubsetToTime(
       learningOrOptions,
     );
 
-  const budget = targetSec + 60;
+  // Strict rounding ceiling: Math.round((targetSec + 29) / 60) === targetMinutes
+  const budget = targetSec + 29;
 
   const initialEval = evalBreakdown(restSec);
   if (initialEval.totalSec <= budget) {
@@ -1168,22 +1220,7 @@ function fitSubsetToTime(
     };
   }
 
-  const gentleRestFloor = Math.max(
-    safeMinRest,
-    snapRestTo5(defaultRestSec * 0.75),
-  );
-  while (restSec > gentleRestFloor && evalBreakdown(restSec).totalSec > budget) {
-    restSec = Math.max(gentleRestFloor, restSec - 5);
-  }
-  const afterGentleEval = evalBreakdown(restSec);
-  if (afterGentleEval.totalSec <= budget) {
-    return {
-      items: working,
-      restSec,
-      breakdown: afterGentleEval,
-    };
-  }
-
+  // First trim sets on lowest-priority / accessory exercises WITHOUT touching prescribed rest
   while (evalBreakdown(restSec).totalSec > budget) {
     let targetIdx = -1;
     let lowestScore = Infinity;
@@ -1205,10 +1242,7 @@ function fitSubsetToTime(
 
     if (targetIdx !== -1) {
       working[targetIdx].adaptedSets -= 1;
-      if (restSec > safeMinRest && evalBreakdown(restSec).totalSec > budget) {
-        restSec = Math.max(safeMinRest, restSec - 5);
-      }
-    } else if (restSec > safeMinRest) {
+    } else if (allowRestCompression && restSec > safeMinRest) {
       restSec = Math.max(safeMinRest, restSec - 5);
     } else {
       break;
@@ -1249,13 +1283,13 @@ export function adaptWorkoutToDuration(
     seriesInitiales: ex.nombreSeries,
     estPrioritaire: idx === 0 || (idx === 1 && isCompoundExercise(ex)),
     estCompose: isCompoundExercise(ex),
-    categorieMateriel: getTransitionCategory(ex.materiel),
+    categorieMateriel: getExerciseTransitionCategory(ex),
   }));
 
   if (
     inputs.length === 0 ||
     targetMinutes === null ||
-    fullSec <= targetMinutes * 60 + 60
+    fullSec <= targetMinutes * 60 + 29
   ) {
     return {
       estAdaptee: false,
@@ -1274,7 +1308,17 @@ export function adaptWorkoutToDuration(
   }
 
   const targetSec = Math.max(10 * 60, targetMinutes * 60);
-  const safeMinRest = Math.max(45, snapRestTo5(safeDefaultRest * 0.65));
+  const explicitMinRest =
+    typeof learningOrOptions === 'object' &&
+    learningOrOptions !== null &&
+    'minRestSec' in learningOrOptions &&
+    typeof learningOrOptions.minRestSec === 'number'
+      ? learningOrOptions.minRestSec
+      : undefined;
+  const safeMinRest = Math.min(
+    safeDefaultRest,
+    Math.max(45, explicitMinRest ?? snapRestTo5(safeDefaultRest * 0.85)),
+  );
 
   const scored: ScoredExercise[] = inputs.map((ex, idx) => {
     const compound = isCompoundExercise(ex);
@@ -1289,7 +1333,7 @@ export function adaptWorkoutToDuration(
       originalIndex: idx,
       estPrioritaire: idx === 0 || (idx === 1 && compound),
       estCompose: compound,
-      categorieMateriel: getTransitionCategory(ex.materiel),
+      categorieMateriel: getExerciseTransitionCategory(ex),
       stationKey: getExerciseStationKey(ex),
       priorityScore: orderFactor + firstBonus + compoundBonus + muscleBreadthBonus,
       principals,
@@ -1306,6 +1350,7 @@ export function adaptWorkoutToDuration(
     breakdown: WorkoutDurationBreakdown;
   } | null = null;
 
+  // Pass 1: preserve exact prescribed rest and >= 2 sets by trimming accessories/sets cleanly
   for (let keepCount = scored.length; keepCount >= 1; keepCount--) {
     const subset = selectBalancedSubset(scored, keepCount, allProgramMuscles);
     const sol = fitSubsetToTime(
@@ -1316,6 +1361,7 @@ export function adaptWorkoutToDuration(
       2,
       transitionSettings,
       learningOrOptions,
+      false,
     );
     if (sol) {
       chosenSolution = sol;
@@ -1323,8 +1369,9 @@ export function adaptWorkoutToDuration(
     }
   }
 
+  // Pass 2: if still over budget under extreme time caps, allow 1-set minimum while still preserving exact rest
   if (!chosenSolution) {
-    for (let keepCount = Math.min(scored.length, 3); keepCount >= 1; keepCount--) {
+    for (let keepCount = Math.min(scored.length, 4); keepCount >= 1; keepCount--) {
       const subset = selectBalancedSubset(scored, keepCount, allProgramMuscles);
       const sol = fitSubsetToTime(
         subset,
@@ -1334,6 +1381,28 @@ export function adaptWorkoutToDuration(
         1,
         transitionSettings,
         learningOrOptions,
+        false,
+      );
+      if (sol) {
+        chosenSolution = sol;
+        break;
+      }
+    }
+  }
+
+  // Pass 3: only if even 1-set subsets cannot fit without bounded rest adjustment
+  if (!chosenSolution && safeMinRest < safeDefaultRest) {
+    for (let keepCount = Math.min(scored.length, 4); keepCount >= 1; keepCount--) {
+      const subset = selectBalancedSubset(scored, keepCount, allProgramMuscles);
+      const sol = fitSubsetToTime(
+        subset,
+        targetSec,
+        safeDefaultRest,
+        safeMinRest,
+        1,
+        transitionSettings,
+        learningOrOptions,
+        true,
       );
       if (sol) {
         chosenSolution = sol;
@@ -1344,7 +1413,7 @@ export function adaptWorkoutToDuration(
 
   if (!chosenSolution) {
     const first = scored[0];
-    const fallbackItems = [{ ...first, adaptedSets: Math.min(2, first.nombreSeries) }];
+    const fallbackItems = [{ ...first, adaptedSets: 1 }];
     const evalFallback = estimateWorkoutBreakdown(
       fallbackItems.map((w) => ({ ...w, nombreSeries: w.adaptedSets })),
       safeMinRest,

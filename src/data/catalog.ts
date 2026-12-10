@@ -672,7 +672,7 @@ export function getExercisePreferenceCategory(
 }
 
 const NON_STANDARD_EXERCISE_REGEX =
-  /\b(v\.\s*[234]|supported squat|stepbox|support head|step-up lunge|step up lunge|step-up split squat|step up split squat|step up single leg balance|bowling|stork stance|arm blaster|on stability ball|on exercise ball|bosu|potty squat|groin crunch|waiter|waiting|prisoner|swimmer|bear crawl|alligator|windshield|judo flip|kayak|jackknife|side-to-side|around the world|swing 360|stalder|maltese|skin the cat|self assisted|inverse leg curl|plyo|depth jump|leg raised|towel|reverse bench|side plank with|behind neck|sissy squat|jefferson|thruster|clean and jerk|snatch|bicep curl lunge|squatting.*curl)\b|\((male|female)\)/i;
+  /\b(v\.\s*[234]|supported squat|stepbox|support head|step-up lunge|step up lunge|step-up split squat|step up split squat|step up single leg balance|bowling|stork stance|arm blaster|on stability ball|on exercise ball|bosu|potty squat|groin crunch|waiter|waiting|prisoner|swimmer|bear crawl|alligator|windshield|judo flip|kayak|jackknife|side-to-side|around the world|swing 360|stalder|maltese|skin the cat|self assisted|inverse leg curl|plyo|depth jump|leg raised|towel|reverse bench|side plank with|behind neck|behind head|guillotine|korean dips?|back lever|front lever|planche|muscle[- ]?up|(?:one|single) (?:arm|hand) (?:pull[- ]?up|chin[- ]?up|push[- ]?up|dip)|archer (?:pull[- ]?up|push[- ]?up)|shoulder tap|chest tap|against wall|handstand|elevator|sissy squat|jefferson|thruster|clean and jerk|snatch|bicep curl lunge|squatting.*curl)\b|push-up \(wall\)|march sit \(wall\)|\((?:male|female)\)/i;
 
 export function isNonStandardCatalogExercise(
   ex: Pick<ExerciceCatalogItem, 'nom' | 'materiel'>,
