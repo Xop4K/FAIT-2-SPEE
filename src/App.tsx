@@ -37,6 +37,7 @@ import {
 import type { GeneratedProgrammeOption } from './services/programGenerator';
 import {
   applyGeneratedProgrammeOption,
+  computeSeanceElapsedSeconds,
   createDefaultUserProfile,
   generatePlanning,
   hasNonEmptyUserData,
@@ -45,6 +46,7 @@ import {
   recordWorkoutDurationSample,
   resetDatabase,
   resetDurationLearning,
+  resolveSeanceStartedAtMs,
   saveDatabase,
   startManualSeance,
   startScheduledSeance,
@@ -198,6 +200,23 @@ export default function App() {
   };
 
   const handleResumeSeance = (seance: Seance) => {
+    if (
+      seance.statut === 'en_cours' &&
+      !(
+        typeof seance.startedAtMs === 'number' &&
+        Number.isFinite(seance.startedAtMs) &&
+        seance.startedAtMs > 0
+      )
+    ) {
+      const patched: Seance = {
+        ...seance,
+        startedAtMs: resolveSeanceStartedAtMs(seance),
+      };
+      commitDb({
+        ...db,
+        seances: db.seances.map((s) => (s.id === seance.id ? patched : s)),
+      });
+    }
     setActiveSeanceId(seance.id);
   };
 
@@ -291,13 +310,25 @@ export default function App() {
   };
 
   const handleAbandonSeance = (seanceId: number) => {
+    const nowMs = Date.now();
     const nextDb: WorkoutDatabase = {
       ...db,
-      seances: db.seances.map((s) =>
-        s.id === seanceId && s.statut === 'en_cours'
-          ? { ...s, statut: 'manquee', abandonnee: true }
-          : s,
-      ),
+      seances: db.seances.map((s) => {
+        if (s.id !== seanceId || s.statut !== 'en_cours') return s;
+        const resolvedDuree =
+          s.dureeSecondes ??
+          (typeof s.startedAtMs === 'number' &&
+          Number.isFinite(s.startedAtMs) &&
+          s.startedAtMs > 0
+            ? computeSeanceElapsedSeconds(s.startedAtMs, nowMs)
+            : undefined);
+        return {
+          ...s,
+          statut: 'manquee',
+          abandonnee: true,
+          ...(resolvedDuree !== undefined ? { dureeSecondes: resolvedDuree } : {}),
+        };
+      }),
     };
     commitDb(nextDb);
     setActiveSeanceId(null);
@@ -422,6 +453,7 @@ export default function App() {
       <div className="min-h-screen bg-[#0B0B0F] text-[#F5F5F7]">
         <main className="max-w-5xl mx-auto px-4 sm:px-6 pt-5 pb-12">
           <SeanceView
+            key={activeSeance.id}
             db={db}
             seance={activeSeance}
             onUpdateSeance={handleUpdateActiveSeance}

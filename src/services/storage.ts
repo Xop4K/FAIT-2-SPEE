@@ -930,6 +930,13 @@ export function validateAndSanitizeDatabase(
       const statutRaw = sanitizeString(s.statut, 20);
       const statut = (validSeanceStatuts.has(statutRaw) ? statutRaw : 'prevue') as Seance['statut'];
       const abandonnee = Boolean(s.abandonnee);
+      const startedAtMs =
+        typeof s.startedAtMs === 'number' &&
+        Number.isFinite(s.startedAtMs) &&
+        s.startedAtMs > 0 &&
+        s.startedAtMs <= 8_640_000_000_000_000
+          ? Math.round(s.startedAtMs)
+          : undefined;
       const dureeSecondes =
         typeof s.dureeSecondes === 'number' &&
         Number.isFinite(s.dureeSecondes) &&
@@ -1063,6 +1070,7 @@ export function validateAndSanitizeDatabase(
         statut,
         abandonnee,
         exercices,
+        ...(startedAtMs !== undefined ? { startedAtMs } : {}),
         dureeSecondes,
         ...(dureeEstimeeInitialeMin !== undefined ? { dureeEstimeeInitialeMin } : {}),
         ...(rpeGlobal !== undefined ? { rpeGlobal } : {}),
@@ -1822,6 +1830,28 @@ function buildSeanceExercicesFromAdapted(
   });
 }
 
+export function resolveSeanceStartedAtMs(seance: Seance, nowMs = Date.now()): number {
+  if (
+    typeof seance.startedAtMs === 'number' &&
+    Number.isFinite(seance.startedAtMs) &&
+    seance.startedAtMs > 0
+  ) {
+    return Math.round(seance.startedAtMs);
+  }
+  if (typeof seance.date === 'string' && seance.date.includes('T')) {
+    const parsed = Date.parse(seance.date);
+    if (Number.isFinite(parsed) && parsed > 0 && parsed <= nowMs) {
+      return Math.round(parsed);
+    }
+  }
+  return Math.round(nowMs);
+}
+
+export function computeSeanceElapsedSeconds(startedAtMs: number, nowMs = Date.now()): number {
+  if (!Number.isFinite(startedAtMs) || startedAtMs <= 0) return 0;
+  return Math.max(0, Math.min(86400, Math.round((nowMs - startedAtMs) / 1000)));
+}
+
 export function startScheduledSeance(
   db: WorkoutDatabase,
   seanceId: number,
@@ -1829,7 +1859,25 @@ export function startScheduledSeance(
 ): { db: WorkoutDatabase; seance: Seance } {
   const target = db.seances.find((s) => s.id === seanceId);
   if (!target) throw new Error('Séance introuvable.');
-  if (target.statut === 'en_cours') return { db, seance: target };
+  if (target.statut === 'en_cours') {
+    if (
+      typeof target.startedAtMs === 'number' &&
+      Number.isFinite(target.startedAtMs) &&
+      target.startedAtMs > 0
+    ) {
+      return { db, seance: target };
+    }
+    const patchedSeance: Seance = {
+      ...target,
+      startedAtMs: resolveSeanceStartedAtMs(target),
+    };
+    const patchedDb: WorkoutDatabase = {
+      ...db,
+      seances: db.seances.map((s) => (s.id === seanceId ? patchedSeance : s)),
+    };
+    saveDatabase(patchedDb);
+    return { db: patchedDb, seance: patchedSeance };
+  }
   if (target.statut !== 'prevue') throw new Error('Cette séance ne peut plus être démarrée.');
 
   const nextIds = { ...db.nextIds };
@@ -1845,6 +1893,7 @@ export function startScheduledSeance(
   const updatedSeance: Seance = {
     ...target,
     statut: 'en_cours',
+    startedAtMs: Date.now(),
     exercices,
     ...(adaptedPlan
       ? { dureeEstimeeInitialeMin: adaptedPlan.dureeEstimeeAdapteeMin }
@@ -1871,6 +1920,7 @@ export function startManualSeance(
 
   const nextIds = { ...db.nextIds };
   const seanceId = nextIds.seance++;
+  const nowMs = Date.now();
   const isAdapted = Boolean(adaptedPlan?.estAdaptee && adaptedPlan.adaptation);
   const exercices =
     isAdapted && adaptedPlan
@@ -1884,9 +1934,10 @@ export function startManualSeance(
     id: seanceId,
     programmeId: programme.id,
     nomProgramme: programme.nom,
-    date: new Date().toISOString(),
+    date: new Date(nowMs).toISOString(),
     statut: 'en_cours',
     abandonnee: false,
+    startedAtMs: nowMs,
     exercices,
     ...(adaptedPlan
       ? { dureeEstimeeInitialeMin: adaptedPlan.dureeEstimeeAdapteeMin }

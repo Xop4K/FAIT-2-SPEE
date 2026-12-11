@@ -17,11 +17,13 @@ import {
 import { EXERCICES_BY_ID } from '../data/catalog';
 import { assessExerciseSafety, NON_MEDICAL_SAFETY_DISCLAIMER } from '../services/safetyFilter';
 import {
+  computeSeanceElapsedSeconds,
   computeSeanceVolume,
   estimateOneRepMaxKg,
   getBestExerciseRecords,
   getLastExerciseSeriesHistory,
   getLastPerformanceForExercise,
+  resolveSeanceStartedAtMs,
 } from '../services/storage';
 import { formatDurationMinutes } from '../services/workoutAdapter';
 import type { ExerciceCatalogItem, Seance, WorkoutDatabase } from '../types/workout';
@@ -95,8 +97,36 @@ export function SeanceView({
   // Timestamp-based rest timer (accurate even if screen sleeps / tab is backgrounded)
   const [restEndTime, setRestEndTime] = useState<number | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(0);
-  const [sessionStartMs] = useState(() => Date.now());
+  const fallbackStartMsRef = useRef<{ seanceId: number; startedAtMs: number } | null>(null);
+  if (!fallbackStartMsRef.current || fallbackStartMsRef.current.seanceId !== seance.id) {
+    fallbackStartMsRef.current = {
+      seanceId: seance.id,
+      startedAtMs: resolveSeanceStartedAtMs(seance),
+    };
+  }
+  const hasPersistedStartMs =
+    typeof seance.startedAtMs === 'number' &&
+    Number.isFinite(seance.startedAtMs) &&
+    seance.startedAtMs > 0;
+  const sessionStartMs = hasPersistedStartMs
+    ? Math.round(seance.startedAtMs!)
+    : fallbackStartMsRef.current.startedAtMs;
+  const backfilledSeanceIdsRef = useRef<Set<number>>(new Set());
   const chimePlayedRef = useRef(false);
+
+  useEffect(() => {
+    if (
+      seance.statut === 'en_cours' &&
+      !hasPersistedStartMs &&
+      !backfilledSeanceIdsRef.current.has(seance.id)
+    ) {
+      backfilledSeanceIdsRef.current.add(seance.id);
+      onUpdateSeance({
+        ...seance,
+        startedAtMs: sessionStartMs,
+      });
+    }
+  }, [seance, hasPersistedStartMs, sessionStartMs, onUpdateSeance]);
 
   const [rpeGlobal, setRpeGlobal] = useState<number | undefined>(seance.rpeGlobal);
   const [fatigueRessentie, setFatigueRessentie] = useState<number | undefined>(
@@ -325,9 +355,10 @@ export function SeanceView({
       return ex;
     });
 
-    const elapsedSec = Math.round((Date.now() - sessionStartMs) / 1000);
+    const elapsedSec = computeSeanceElapsedSeconds(sessionStartMs);
     const updatedSeance: Seance = {
       ...seance,
+      startedAtMs: sessionStartMs,
       statut: isLastSet && isLastExercise ? 'terminee' : 'en_cours',
       dureeSecondes: isLastSet && isLastExercise ? elapsedSec : seance.dureeSecondes,
       exercices: updatedExercices,
@@ -370,6 +401,7 @@ export function SeanceView({
     );
     onUpdateSeance({
       ...seance,
+      startedAtMs: sessionStartMs,
       exercices: updatedExercices,
     });
     setSerieIndex(0);
@@ -410,8 +442,11 @@ export function SeanceView({
 
     const updatedSeance: Seance = {
       ...seance,
+      startedAtMs: sessionStartMs,
       statut: isLastExercise ? 'terminee' : 'en_cours',
-      dureeSecondes: isLastExercise ? Math.round((Date.now() - sessionStartMs) / 1000) : seance.dureeSecondes,
+      dureeSecondes: isLastExercise
+        ? computeSeanceElapsedSeconds(sessionStartMs)
+        : seance.dureeSecondes,
       exercices: updatedExercices,
     };
     onUpdateSeance(updatedSeance);
@@ -438,9 +473,11 @@ export function SeanceView({
       (sum, ex) => sum + ex.series.filter((s) => s.statut === 'validee').length,
       0,
     );
-    const actualMinutes = seance.dureeSecondes
-      ? Math.max(1, Math.round(seance.dureeSecondes / 60))
-      : Math.max(1, Math.round((Date.now() - sessionStartMs) / 60000));
+    const effectiveDurationSec =
+      typeof seance.dureeSecondes === 'number' && Number.isFinite(seance.dureeSecondes)
+        ? seance.dureeSecondes
+        : computeSeanceElapsedSeconds(sessionStartMs);
+    const actualMinutes = Math.max(1, Math.round(effectiveDurationSec / 60));
 
     const fatigueLabels = ['Très frais', 'Frais', 'Normal', 'Fatigué', 'Épuisé'];
 
@@ -448,6 +485,9 @@ export function SeanceView({
       const trimmedNote = commentairePostSeance.trim();
       onFinishAndClose({
         ...seance,
+        startedAtMs: sessionStartMs,
+        statut: 'terminee',
+        dureeSecondes: effectiveDurationSec,
         ...(rpeGlobal !== undefined ? { rpeGlobal } : {}),
         ...(fatigueRessentie !== undefined ? { fatigueRessentie } : {}),
         ...(trimmedNote ? { commentairePostSeance: trimmedNote } : {}),
