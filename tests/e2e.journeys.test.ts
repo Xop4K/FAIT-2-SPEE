@@ -693,9 +693,20 @@ describe('Parcours E2E complets FAIT 2 SPEE (Étape 6)', () => {
     expect((afterUnsafeAttempt.adaptationProposals ?? [])[0].statut).toBe('en_attente');
   });
 
-  it('Vérifications catalogue (1 324 IDs intacts) & sécurité hors-ligne / AndroidManifest / HTML', () => {
+  it('Vérifications catalogue (1 324 IDs intacts) & médias Xop4K/FAIT-2-SPEE_CATALOGUE & sécurité hors-ligne / AndroidManifest / HTML', () => {
     expect(EXERCICES_CATALOG).toHaveLength(1324);
     expect(new Set(EXERCICES_CATALOG.map((e) => e.id)).size).toBe(1324);
+
+    for (const ex of EXERCICES_CATALOG) {
+      expect(ex.illustration).toMatch(
+        /^https:\/\/raw\.githubusercontent\.com\/Xop4K\/FAIT-2-SPEE_CATALOGUE\/main\/videos\/.+\.gif$/i,
+      );
+      expect(ex.previewImage).toMatch(
+        /^https:\/\/raw\.githubusercontent\.com\/Xop4K\/FAIT-2-SPEE_CATALOGUE\/main\/images\/.+\.jpg$/i,
+      );
+      expect(ex.fallbackIllustration).toBe(ex.previewImage);
+      expect(ex.fallbackPreviewImage).toBe(ex.illustration);
+    }
 
     const root = process.cwd();
     const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');

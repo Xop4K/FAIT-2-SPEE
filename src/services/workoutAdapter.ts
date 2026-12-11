@@ -262,11 +262,12 @@ export function getTransitionCategory(materiel: string): TransitionCategory {
 }
 
 export function getExerciseTransitionCategory(
-  ex: Pick<AdaptableExerciseInput, 'exerciceId' | 'materiel'>,
+  ex: { exerciceId?: number; id?: number; materiel: string },
 ): TransitionCategory {
   const eq = ex.materiel.trim().toLowerCase();
-  if (eq === 'lesté' || eq === 'leste') {
-    const reqs = getExerciseEquipmentRequirements(ex.exerciceId);
+  const resolvedId = ex.exerciceId ?? ex.id;
+  if ((eq === 'lesté' || eq === 'leste') && typeof resolvedId === 'number') {
+    const reqs = getExerciseEquipmentRequirements(resolvedId);
     const flat = reqs.flat();
     if (
       flat.some((item) =>
@@ -755,10 +756,6 @@ export function estimateWorkoutBreakdown(
   };
 }
 
-function snapRestTo5(sec: number): number {
-  return Math.max(30, Math.round(sec / 5) * 5);
-}
-
 export function buildInputsFromProgramme(programme: Programme): AdaptableExerciseInput[] {
   return [...programme.exercices]
     .sort((a, b) => a.ordre - b.ordre)
@@ -1208,8 +1205,8 @@ function fitSubsetToTime(
       learningOrOptions,
     );
 
-  // Strict rounding ceiling: Math.round((targetSec + 29) / 60) === targetMinutes
-  const budget = targetSec + 29;
+  // Plafond strict en secondes : aucune tolérance résiduelle (totalSec <= targetMinutes * 60)
+  const budget = targetSec;
 
   const initialEval = evalBreakdown(restSec);
   if (initialEval.totalSec <= budget) {
@@ -1286,10 +1283,13 @@ export function adaptWorkoutToDuration(
     categorieMateriel: getExerciseTransitionCategory(ex),
   }));
 
+  const targetSec =
+    targetMinutes === null ? 0 : Math.max(60, Math.round(targetMinutes * 60));
+
   if (
     inputs.length === 0 ||
     targetMinutes === null ||
-    fullSec <= targetMinutes * 60 + 29
+    fullSec <= targetSec
   ) {
     return {
       estAdaptee: false,
@@ -1307,7 +1307,6 @@ export function adaptWorkoutToDuration(
     };
   }
 
-  const targetSec = Math.max(10 * 60, targetMinutes * 60);
   const explicitMinRest =
     typeof learningOrOptions === 'object' &&
     learningOrOptions !== null &&
@@ -1315,10 +1314,10 @@ export function adaptWorkoutToDuration(
     typeof learningOrOptions.minRestSec === 'number'
       ? learningOrOptions.minRestSec
       : undefined;
-  const safeMinRest = Math.min(
-    safeDefaultRest,
-    Math.max(45, explicitMinRest ?? snapRestTo5(safeDefaultRest * 0.85)),
-  );
+  const safeMinRest =
+    explicitMinRest !== undefined
+      ? Math.min(safeDefaultRest, Math.max(30, Math.round(explicitMinRest)))
+      : safeDefaultRest;
 
   const scored: ScoredExercise[] = inputs.map((ex, idx) => {
     const compound = isCompoundExercise(ex);

@@ -63,11 +63,16 @@ interface CompactCatalogueEntry {
   st: string[];
 }
 
+const CATALOGUE_MEDIA_BASE_URL =
+  'https://raw.githubusercontent.com/Xop4K/FAIT-2-SPEE_CATALOGUE/main';
+
 const IMPORTED_EXERCICES_CATALOG: ExerciceCatalogItem[] = (
   catalogueFullRaw as CompactCatalogueEntry[]
 ).map((entry) => {
-  const localGif = asset(`assets/catalogue/${entry.gf}`);
-  const localImg = asset(`assets/catalogue/${entry.im}`);
+  const gifPath = entry.gf.replace(/^\/+/, '');
+  const imgPath = entry.im.replace(/^\/+/, '');
+  const remoteGif = `${CATALOGUE_MEDIA_BASE_URL}/${gifPath}`;
+  const remoteImg = `${CATALOGUE_MEDIA_BASE_URL}/${imgPath}`;
 
   const muscles: ExerciceMuscle[] = entry.ms.map(
     (item): ExerciceMuscle => ({
@@ -91,10 +96,10 @@ const IMPORTED_EXERCICES_CATALOG: ExerciceCatalogItem[] = (
     nom: entry.n,
     materiel: entry.eq,
     categorie: entry.c,
-    illustration: localGif,
-    fallbackIllustration: localImg,
-    previewImage: localImg,
-    fallbackPreviewImage: localGif,
+    illustration: remoteGif,
+    fallbackIllustration: remoteImg,
+    previewImage: remoteImg,
+    fallbackPreviewImage: remoteGif,
     muscles,
     instructionsFr: entry.st,
   };

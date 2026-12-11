@@ -771,7 +771,7 @@ function getMinPreservedRestSec(
   let floorSec: number;
   switch (primary) {
     case 'force':
-      floorSec = level === 'debutant' ? 95 : 115;
+      floorSec = level === 'debutant' ? 100 : 115;
       break;
     case 'prise_masse':
       floorSec = 65;
@@ -780,14 +780,16 @@ function getMinPreservedRestSec(
       floorSec = 40;
       break;
     case 'endurance':
-      floorSec = 35;
+      floorSec = 40;
       break;
     case 'remise_en_forme':
     default:
       floorSec = 55;
       break;
   }
-  return Math.min(prescribedRestSec, floorSec);
+  // Ne jamais réduire le repos sous le temps prescrit (ex. 80s en Optimisé Prise de masse)
+  // pour faire tenir artificiellement une séance dans dureeMaxSeanceMin.
+  return Math.max(prescribedRestSec, floorSec);
 }
 
 function circularWeekDistance(aIdx: number, bIdx: number): number {
@@ -1832,21 +1834,11 @@ function buildObjectiveBlueprints(
             addedP1AngleCount++;
           } else {
             const p1IsPush = p1 === 'Pectoraux' || p1 === 'Épaules';
-            const isReplaceable = (
-              s: SlotRequirement,
-              samePolarityOnly: boolean,
-              preferDuplicateCategory = false,
-            ): boolean => {
+            const isReplaceable = (s: SlotRequirement, samePolarityOnly: boolean): boolean => {
               const cat = s.categories[0];
               if (!cat || prioritySet.has(cat)) return false;
-              const sameCatCountOnDay = nextSlots.filter((x) =>
-                x.categories.includes(cat),
-              ).length;
-              if (preferDuplicateCategory) {
-                return sameCatCountOnDay >= 2;
-              }
-              if (p1IsPush && cat === 'Dos' && sameCatCountOnDay <= 1) return false;
-              if (cat === 'Dos' && sameCatCountOnDay <= 1) {
+              if (p1IsPush && cat === 'Dos') return false;
+              if (cat === 'Dos' && nextSlots.filter((x) => x.categories.includes('Dos')).length <= 1) {
                 return false;
               }
               const coveredElsewhere = blueprints.some(
@@ -1865,12 +1857,9 @@ function buildObjectiveBlueprints(
               return true;
             };
 
-            let replaceIdx = nextSlots.findIndex((s) => isReplaceable(s, false, true));
+            let replaceIdx = nextSlots.findIndex((s) => isReplaceable(s, true));
             if (replaceIdx === -1) {
-              replaceIdx = nextSlots.findIndex((s) => isReplaceable(s, true, false));
-            }
-            if (replaceIdx === -1) {
-              replaceIdx = nextSlots.findIndex((s) => isReplaceable(s, false, false));
+              replaceIdx = nextSlots.findIndex((s) => isReplaceable(s, false));
             }
             if (replaceIdx !== -1) {
               nextSlots.splice(replaceIdx, 1);
@@ -2287,7 +2276,7 @@ function buildOptionForStrategy(
           if (STAPLE_LIFT_REGEX.test(ex.nom)) s += 24;
           if (isNonStandardCatalogExercise(ex)) s -= 40;
           if (hasNonOlympicAlternative && OLYMPIC_COMPLEX_LIFT_REGEX.test(ex.nom)) {
-            s -= 45;
+            s -= 120;
           }
           if (
             !slot.categories.includes('Cuisses & Fessiers') &&

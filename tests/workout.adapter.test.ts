@@ -19,6 +19,7 @@ import {
   DEFAULT_TRANSITION_SETTINGS,
   estimateWorkoutBreakdown,
   getEffectiveTransitionSettings,
+  getExerciseTransitionCategory,
   learnDurationFromSeance,
   resolveGymProfileType,
   TRANSITION_PRESETS,
@@ -662,4 +663,56 @@ describe('Étape 5 — Estimation réaliste des durées et apprentissage ciblé'
     expect(adaptedWithinBudget.dureeReposSec).toBe(prescribedRestSec);
     expect(adaptedWithinBudget.breakdown?.restSecTotal).toBe(expectedRestSecTotal);
   });
+
+  it('10. Respecte strictement tempsDisponibleMin (zéro dépassement), préserve les repos avant toute compression et classe correctement le matériel Lesté', () => {
+    const weightedCrunch = EXERCICES_CATALOG.find(
+      (e) => e.nom === 'Weighted Crunch' && e.materiel === 'Lesté',
+    )!;
+    const weightedPullUp = EXERCICES_CATALOG.find(
+      (e) => e.materiel === 'Lesté' && e.muscles.some((m) => m.muscle === 'Dos'),
+    );
+    expect(weightedCrunch).toBeDefined();
+    expect(getExerciseTransitionCategory(weightedCrunch)).toBe('halteres');
+    expect(getExerciseTransitionCategory(barbellEx)).toBe('barres');
+    if (weightedPullUp) {
+      expect(getExerciseTransitionCategory(weightedPullUp)).toBe('corps');
+    }
+
+    const longMassWorkout = [
+      toAdaptableInput(barbellEx, 1, 4, 8, 10),
+      toAdaptableInput(pulleyEx1, 2, 4, 8, 12),
+      toAdaptableInput(dumbbellEx1, 3, 3, 10, 12),
+      toAdaptableInput(pulleyEx2, 4, 3, 10, 12),
+      toAdaptableInput(dumbbellEx2, 5, 3, 12, 15),
+      toAdaptableInput(weightedCrunch, 6, 3, 12, 15),
+    ];
+
+    const adapted25 = adaptWorkoutToDuration(
+      longMassWorkout,
+      25,
+      90,
+      DEFAULT_TRANSITION_SETTINGS,
+      { minRestSec: 90 },
+    );
+
+    expect(adapted25.dureeEstimeeAdapteeMin).toBeLessThanOrEqual(25);
+    expect(adapted25.breakdown?.totalSec).toBeLessThanOrEqual(25 * 60);
+    expect(Math.round((adapted25.breakdown?.totalSec ?? 0) / 60)).toBeLessThanOrEqual(25);
+    expect(adapted25.dureeReposSec).toBe(90);
+    expect(adapted25.exercices.length).toBeGreaterThanOrEqual(3);
+
+    // Même sans passer minRestSec et même sous plafond très serré (20 min, repos Optimisé 80s),
+    // le moteur retire/réduit des séries/exercices sans jamais dépasser 1 200s ni dégrader le repos (80s).
+    const adapted20Opt = adaptWorkoutToDuration(
+      longMassWorkout,
+      20,
+      80,
+      DEFAULT_TRANSITION_SETTINGS,
+    );
+    expect(adapted20Opt.breakdown?.totalSec).toBeLessThanOrEqual(20 * 60);
+    expect(adapted20Opt.dureeReposSec).toBe(80);
+    expect(adapted20Opt.estAdaptee).toBe(true);
+  });
 });
+
+
