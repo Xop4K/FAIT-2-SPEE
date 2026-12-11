@@ -3,10 +3,17 @@ import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
+import {detectLocalCatalogueMedia} from './scripts/catalogueMediaDetector.mjs';
 
 export default defineConfig(() => {
+  const localMedia = detectLocalCatalogueMedia(__dirname);
+  process.env.VITE_HAS_LOCAL_CATALOGUE_MEDIA = localMedia.hasLocalMedia ? 'true' : 'false';
+
   return {
     base: './',
+    define: {
+      __HAS_LOCAL_CATALOGUE_MEDIA__: JSON.stringify(localMedia.hasLocalMedia),
+    },
     plugins: [
       react(),
       tailwindcss(),

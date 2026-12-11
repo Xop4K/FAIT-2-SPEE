@@ -334,6 +334,7 @@ export function ExercisePickerModal({
                     <ExerciseMedia
                       src={ex.previewImage ?? ex.illustration}
                       fallbackSrc={ex.fallbackPreviewImage ?? ex.fallbackIllustration}
+                      fallbackSources={ex.previewFallbacks}
                       alt={ex.nom}
                       heightClass="h-14"
                     />

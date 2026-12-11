@@ -63,16 +63,62 @@ interface CompactCatalogueEntry {
   st: string[];
 }
 
-const CATALOGUE_MEDIA_BASE_URL =
+export const CATALOGUE_MEDIA_BASE_URL =
   'https://raw.githubusercontent.com/Xop4K/FAIT-2-SPEE_CATALOGUE/main';
+
+export const HAS_LOCAL_CATALOGUE_MEDIA: boolean =
+  import.meta.env?.VITE_HAS_LOCAL_CATALOGUE_MEDIA === 'true' ||
+  (typeof __HAS_LOCAL_CATALOGUE_MEDIA__ === 'boolean' && __HAS_LOCAL_CATALOGUE_MEDIA__);
+
+export interface ResolvedCatalogueMediaUrls {
+  illustration: string;
+  fallbackIllustration: string;
+  illustrationFallbacks: string[];
+  previewImage: string;
+  fallbackPreviewImage: string;
+  previewFallbacks: string[];
+}
+
+export function resolveCatalogueMediaUrls(
+  imPath: string,
+  gfPath: string,
+  hasLocalMedia: boolean = HAS_LOCAL_CATALOGUE_MEDIA,
+  baseUrl: string = import.meta.env?.BASE_URL ?? '/',
+): ResolvedCatalogueMediaUrls {
+  const normalizedBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
+  const cleanGifPath = gfPath.replace(/^\/+/, '');
+  const cleanImgPath = imPath.replace(/^\/+/, '');
+
+  const localGif = `${normalizedBase}assets/catalogue/${cleanGifPath}`;
+  const localImg = `${normalizedBase}assets/catalogue/${cleanImgPath}`;
+  const remoteGif = `${CATALOGUE_MEDIA_BASE_URL}/${cleanGifPath}`;
+  const remoteImg = `${CATALOGUE_MEDIA_BASE_URL}/${cleanImgPath}`;
+
+  if (hasLocalMedia) {
+    return {
+      illustration: localGif,
+      fallbackIllustration: remoteGif,
+      illustrationFallbacks: [remoteGif, localImg, remoteImg],
+      previewImage: localImg,
+      fallbackPreviewImage: remoteImg,
+      previewFallbacks: [remoteImg, localGif, remoteGif],
+    };
+  }
+
+  return {
+    illustration: remoteGif,
+    fallbackIllustration: remoteImg,
+    illustrationFallbacks: [remoteImg],
+    previewImage: remoteImg,
+    fallbackPreviewImage: remoteGif,
+    previewFallbacks: [remoteGif],
+  };
+}
 
 const IMPORTED_EXERCICES_CATALOG: ExerciceCatalogItem[] = (
   catalogueFullRaw as CompactCatalogueEntry[]
 ).map((entry) => {
-  const gifPath = entry.gf.replace(/^\/+/, '');
-  const imgPath = entry.im.replace(/^\/+/, '');
-  const remoteGif = `${CATALOGUE_MEDIA_BASE_URL}/${gifPath}`;
-  const remoteImg = `${CATALOGUE_MEDIA_BASE_URL}/${imgPath}`;
+  const media = resolveCatalogueMediaUrls(entry.im, entry.gf);
 
   const muscles: ExerciceMuscle[] = entry.ms.map(
     (item): ExerciceMuscle => ({
@@ -96,10 +142,7 @@ const IMPORTED_EXERCICES_CATALOG: ExerciceCatalogItem[] = (
     nom: entry.n,
     materiel: entry.eq,
     categorie: entry.c,
-    illustration: remoteGif,
-    fallbackIllustration: remoteImg,
-    previewImage: remoteImg,
-    fallbackPreviewImage: remoteGif,
+    ...media,
     muscles,
     instructionsFr: entry.st,
   };

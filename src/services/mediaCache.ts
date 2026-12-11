@@ -6,6 +6,38 @@ const MEDIA_CACHE_NAME = 'fait2spee-media-v1';
 export interface MediaCacheTarget {
   primary: string;
   fallback?: string;
+  fallbacks?: string[];
+}
+
+export function isAllowedImageContentType(contentType: string | null | undefined): boolean {
+  const normalized = (contentType ?? '').trim().toLowerCase();
+  if (!normalized) return true;
+  if (normalized.includes('text/html') || normalized.includes('application/xhtml')) {
+    return false;
+  }
+  return normalized.startsWith('image/');
+}
+
+async function isValidImageResponse(response: Response): Promise<boolean> {
+  if (!response.ok) return false;
+  const contentType = response.headers.get('content-type');
+  if (!isAllowedImageContentType(contentType)) {
+    return false;
+  }
+  const blob = await response.clone().blob();
+  if (blob.size === 0) return false;
+
+  // Reject HTML SPA fallback documents even if served with missing/odd headers
+  const head = await blob.slice(0, 64).text();
+  const trimmedHead = head.trimStart().toLowerCase();
+  if (
+    trimmedHead.startsWith('<!doctype html') ||
+    trimmedHead.startsWith('<html') ||
+    trimmedHead.startsWith('<?xml')
+  ) {
+    return false;
+  }
+  return true;
 }
 
 export function collectActiveProgrammeMediaTargets(
@@ -27,6 +59,7 @@ export function collectActiveProgrammeMediaTargets(
       targets.push({
         primary: item.illustration,
         fallback: item.fallbackIllustration ?? item.previewImage,
+        fallbacks: item.illustrationFallbacks,
       });
     }
   }
@@ -58,10 +91,12 @@ export async function matchCachedMediaUrl(url: string): Promise<string | null> {
     const cache = await window.caches.open(MEDIA_CACHE_NAME);
     const response = await cache.match(url);
     if (!response) return null;
-    const contentType = response.headers.get('content-type') ?? '';
-    if (contentType && !contentType.toLowerCase().startsWith('image/')) {
+
+    if (!(await isValidImageResponse(response))) {
+      await cache.delete(url);
       return null;
     }
+
     const blob = await response.blob();
     if (blob.size === 0) return null;
     return URL.createObjectURL(blob);
@@ -80,11 +115,12 @@ export async function getCachedMediaStatus(
     const cache = await window.caches.open(MEDIA_CACHE_NAME);
     const checks = await Promise.all(
       targets.map(async (t) => {
-        const hitPrimary = await cache.match(t.primary);
-        if (hitPrimary) return true;
-        if (t.fallback) {
-          const hitFallback = await cache.match(t.fallback);
-          return Boolean(hitFallback);
+        const candidates = [t.primary, ...(t.fallbacks ?? []), t.fallback].filter(isSafeImageUrl);
+        for (const url of candidates) {
+          const hit = await cache.match(url);
+          if (hit && (await isValidImageResponse(hit))) {
+            return true;
+          }
         }
         return false;
       }),
@@ -117,9 +153,21 @@ export async function precacheProgrammeMedia(
   const fetchAndCacheOne = async (target: MediaCacheTarget): Promise<boolean> => {
     if (!isSafeImageUrl(target.primary)) return false;
     const existing = await cache.match(target.primary);
-    if (existing) return true;
+    if (existing) {
+      if (await isValidImageResponse(existing)) {
+        return true;
+      }
+      await cache.delete(target.primary);
+    }
 
-    const candidates = [target.primary, target.fallback].filter(isSafeImageUrl);
+    const rawCandidates = [target.primary, ...(target.fallbacks ?? []), target.fallback];
+    const candidates: string[] = [];
+    const seen = new Set<string>();
+    for (const candidate of rawCandidates) {
+      if (!isSafeImageUrl(candidate) || seen.has(candidate)) continue;
+      seen.add(candidate);
+      candidates.push(candidate);
+    }
 
     for (const candidateUrl of candidates) {
       if (signal?.aborted) return false;
@@ -129,8 +177,7 @@ export async function precacheProgrammeMedia(
           credentials: 'omit',
           signal,
         });
-        const contentType = resp.headers.get('content-type') ?? '';
-        if (resp.ok && (!contentType || contentType.toLowerCase().startsWith('image/'))) {
+        if (await isValidImageResponse(resp)) {
           await cache.put(target.primary, resp.clone());
           return true;
         }

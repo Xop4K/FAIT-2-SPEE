@@ -444,6 +444,7 @@ function ProgrammeDetail({
               <ExerciseMedia
                 src={ex.illustration}
                 fallbackSrc={ex.fallbackIllustration ?? ex.previewImage}
+                fallbackSources={ex.illustrationFallbacks}
                 alt={ex.nom}
                 heightClass="h-48"
               />

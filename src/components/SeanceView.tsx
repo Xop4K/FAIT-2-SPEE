@@ -762,6 +762,7 @@ export function SeanceView({
           <ExerciseMedia
             src={catalogItem?.illustration}
             fallbackSrc={catalogItem?.fallbackIllustration ?? catalogItem?.previewImage}
+            fallbackSources={catalogItem?.illustrationFallbacks}
             alt={currentExercice.nom}
             heightClass="h-56 sm:h-64"
           />

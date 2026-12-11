@@ -693,19 +693,17 @@ describe('Parcours E2E complets FAIT 2 SPEE (Étape 6)', () => {
     expect((afterUnsafeAttempt.adaptationProposals ?? [])[0].statut).toBe('en_attente');
   });
 
-  it('Vérifications catalogue (1 324 IDs intacts) & médias Xop4K/FAIT-2-SPEE_CATALOGUE & sécurité hors-ligne / AndroidManifest / HTML', () => {
+  it('Vérifications catalogue (1 324 IDs intacts) & médias hybrides Xop4K/FAIT-2-SPEE_CATALOGUE & sécurité hors-ligne / AndroidManifest / HTML', () => {
     expect(EXERCICES_CATALOG).toHaveLength(1324);
     expect(new Set(EXERCICES_CATALOG.map((e) => e.id)).size).toBe(1324);
 
     for (const ex of EXERCICES_CATALOG) {
-      expect(ex.illustration).toMatch(
-        /^https:\/\/raw\.githubusercontent\.com\/Xop4K\/FAIT-2-SPEE_CATALOGUE\/main\/videos\/.+\.gif$/i,
-      );
-      expect(ex.previewImage).toMatch(
-        /^https:\/\/raw\.githubusercontent\.com\/Xop4K\/FAIT-2-SPEE_CATALOGUE\/main\/images\/.+\.jpg$/i,
-      );
-      expect(ex.fallbackIllustration).toBe(ex.previewImage);
-      expect(ex.fallbackPreviewImage).toBe(ex.illustration);
+      expect(ex.illustration).toMatch(/videos\/.+\.gif$/i);
+      expect(ex.previewImage).toMatch(/images\/.+\.jpg$/i);
+      expect(ex.fallbackIllustration).toBeTruthy();
+      expect(ex.fallbackPreviewImage).toBeTruthy();
+      expect(ex.illustrationFallbacks?.length).toBeGreaterThanOrEqual(1);
+      expect(ex.previewFallbacks?.length).toBeGreaterThanOrEqual(1);
     }
 
     const root = process.cwd();
@@ -714,6 +712,7 @@ describe('Parcours E2E complets FAIT 2 SPEE (Étape 6)', () => {
 
     const sw = fs.readFileSync(path.join(root, 'public/sw.js'), 'utf8');
     expect(sw).toContain('url.origin !== self.location.origin');
+    expect(sw).toContain("fait2spee-app-v2");
 
     const manifest = fs.readFileSync(
       path.join(root, 'android/app/src/main/AndroidManifest.xml'),

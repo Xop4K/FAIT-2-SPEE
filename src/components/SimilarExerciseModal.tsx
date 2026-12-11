@@ -119,6 +119,7 @@ export function SimilarExerciseModal({
               <ExerciseMedia
                 src={current.illustration}
                 fallbackSrc={current.fallbackIllustration ?? current.previewImage}
+                fallbackSources={current.illustrationFallbacks}
                 alt={current.nom}
                 heightClass="h-32"
               />
@@ -248,6 +249,7 @@ export function SimilarExerciseModal({
                         <ExerciseMedia
                           src={alt.illustration}
                           fallbackSrc={alt.fallbackIllustration ?? alt.previewImage}
+                          fallbackSources={alt.illustrationFallbacks}
                           alt={alt.nom}
                           heightClass="h-32"
                         />
@@ -304,6 +306,7 @@ export function SimilarExerciseModal({
                         <ExerciseMedia
                           src={alt.illustration}
                           fallbackSrc={alt.fallbackIllustration ?? alt.previewImage}
+                          fallbackSources={alt.illustrationFallbacks}
                           alt={alt.nom}
                           heightClass="h-28"
                         />

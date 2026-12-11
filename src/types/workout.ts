@@ -12,8 +12,10 @@ export interface ExerciceCatalogItem {
   categorie?: string;
   illustration: string;
   fallbackIllustration?: string;
+  illustrationFallbacks?: string[];
   previewImage?: string;
   fallbackPreviewImage?: string;
+  previewFallbacks?: string[];
   muscles: ExerciceMuscle[];
   instructionsFr?: string[];
 }

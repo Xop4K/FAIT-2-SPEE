@@ -1,9 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  detectLocalCatalogueMedia,
+  EXPECTED_CATALOGUE_MEDIA_COUNT,
+} from './catalogueMediaDetector.mjs';
 
 const CATALOGUE_REPO_URL = 'https://github.com/Xop4K/FAIT-2-SPEE_CATALOGUE.git';
-const EXPECTED_MEDIA_COUNT = 1324;
 
 const rootDir = process.cwd();
 const targetDir = path.join(rootDir, 'public', 'assets', 'catalogue');
@@ -38,27 +41,21 @@ if (shouldFetch) {
   }
 }
 
-const countMediaFiles = (dir) =>
-  fs
-    .readdirSync(dir)
-    .filter((name) => !name.startsWith('.') && name.toLowerCase() !== 'readme.md').length;
+const { imageCount, videoCount, isComplete } = detectLocalCatalogueMedia(rootDir);
 
-const imgCount = countMediaFiles(targetImages);
-const vidCount = countMediaFiles(targetVideos);
-
-if (imgCount === 0 && vidCount === 0) {
+if (imageCount === 0 && videoCount === 0) {
   console.log(
-    'Dossiers prêts : public/assets/catalogue/images/ et public/assets/catalogue/videos/ (aucun média déposé pour le moment).',
+    'Dossiers prêts : public/assets/catalogue/images/ et public/assets/catalogue/videos/ (aucun média réel détecté — mode distant actif).',
   );
 } else {
   console.log(
-    `Médias locaux détectés dans public/assets/catalogue/ : ${imgCount} image(s), ${vidCount} vidéo(s)/GIF(s).`,
+    `Médias locaux réels détectés dans public/assets/catalogue/ : ${imageCount} image(s), ${videoCount} GIF(s).`,
   );
 }
 
-if (requireMedia && (imgCount < EXPECTED_MEDIA_COUNT || vidCount < EXPECTED_MEDIA_COUNT)) {
+if (requireMedia && !isComplete) {
   console.error(
-    `Médias catalogue incomplets : attendu ${EXPECTED_MEDIA_COUNT} images et ${EXPECTED_MEDIA_COUNT} GIFs (reçu ${imgCount} images, ${vidCount} GIFs).`,
+    `Médias catalogue incomplets : attendu ${EXPECTED_CATALOGUE_MEDIA_COUNT} images et ${EXPECTED_CATALOGUE_MEDIA_COUNT} GIFs (reçu ${imageCount} images, ${videoCount} GIFs).`,
   );
   process.exit(1);
 }

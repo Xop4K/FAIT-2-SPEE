@@ -324,6 +324,7 @@ export function CatalogueView({
                   <ExerciseMedia
                     src={ex.previewImage ?? ex.illustration}
                     fallbackSrc={ex.fallbackPreviewImage ?? ex.fallbackIllustration}
+                    fallbackSources={ex.previewFallbacks}
                     alt={ex.nom}
                     heightClass="h-44"
                   />
@@ -480,6 +481,7 @@ function ExerciseDetailModal({
         <ExerciseMedia
           src={exercice.illustration}
           fallbackSrc={exercice.fallbackIllustration ?? exercice.previewImage}
+          fallbackSources={exercice.illustrationFallbacks}
           alt={exercice.nom}
           heightClass="h-64 sm:h-72"
         />
