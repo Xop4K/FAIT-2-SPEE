@@ -115,12 +115,85 @@ export function resolveCatalogueMediaUrls(
   };
 }
 
-const IMPORTED_EXERCICES_CATALOG: ExerciceCatalogItem[] = (
-  catalogueFullRaw as CompactCatalogueEntry[]
-).map((entry) => {
-  const media = resolveCatalogueMediaUrls(entry.im, entry.gf);
+const RDL_HAMSTRING_NAME_REGEX =
+  /\b(romanian deadlift|stiff[- ]?leg(?:ged)? deadlift|straight[- ]?leg(?:ged)? deadlift|stiff[- ]?leg good morning)\b/i;
 
-  const muscles: ExerciceMuscle[] = entry.ms.map(
+const STRAIGHT_ARM_LAT_NAME_REGEX = /\b(straight[- ]?arm|cable incline pushdown)\b/i;
+
+const LEG_PRESS_OR_SLED_HACK_REGEX =
+  /\b(leg (?:wide )?press|sled closer hack squat|sled hack squat|sled lying squat|smith hack squat)\b/i;
+
+const KNEE_DOMINANT_SQUAT_NAME_REGEX =
+  /\b(front (?:chest |clean[- ]?grip )?squat|high bar squat|full squat|narrow stance squat|speed squat|goblet squat|frankenstein squat|barbell hack squat|smith full squat|smith squat|dumbbell bench squat|dumbbell squat|weighted squat|band squat|single leg squat|one leg squat|pistol squat)\b/i;
+
+const KNEELING_SQUAT_NAME_REGEX = /\bsquat\b.*\(on knees\)|\bkneeling jump squat\b/i;
+
+export const COMPOUND_EXERCISE_HINT_REGEX =
+  /\b(squat|deadlift|soulevé|bench|développé|press|row|tirage|pulldown|pull-up|pull up|chin-up|chin up|lunge|fente|dip|hip thrust|glute bridge|leg press|push-up|pompe|clean|snatch|thruster|good morning|muscle-up|muscle up|hyperextension|back extension|hip extension|step-up|step up)\b/i;
+
+export const ISOLATION_EXERCISE_HINT_REGEX =
+  /\b(curl|pushdown|kickback|raise|lateral|front raise|fly|crossovers?|cross-overs?|french press|crunch|sit-up|calf|shrug|wrist|abduction|adduction|écarté|élévation|mollet|leg extension|leg curl|lying femoral|triceps? extension|lying extension|overhead.*extension|skull ?crusher|skull press|pec deck|pull[- ]?apart|plank|gainage|skier|round arm|triceps press)\b/i;
+
+export function isCompoundExerciseItem(ex: {
+  nom: string;
+  categorie?: string;
+  muscles: ReadonlyArray<Pick<ExerciceMuscle, 'muscle' | 'role'>>;
+  instructionsFr?: ReadonlyArray<string>;
+}): boolean {
+  const name = ex.nom.toLowerCase();
+  const cat = ex.categorie ?? '';
+
+  // 1. Explicit single-joint / isolation overrides verified against real movement mechanics
+  if (
+    (/\bstraight[- ]?arm\b/i.test(name) && !/\bto press\b/i.test(name)) ||
+    /\bcable incline pushdown\b/i.test(name)
+  ) {
+    return false;
+  }
+  if (/\bpullover\b/i.test(name) && !/\bto press\b/i.test(name)) {
+    return false;
+  }
+  if ((cat === 'Mollets' || /\b(calf|mollet)\b/i.test(name)) && !/\bbox jump\b/i.test(name)) {
+    return false;
+  }
+  if (
+    cat === 'Abdominaux' &&
+    !/\b(lunge|fente|squat|thruster|clean|snatch)\b/i.test(name)
+  ) {
+    return false;
+  }
+  if (
+    cat === 'Bras' &&
+    /\b(pulldown|curl|pushdown|extension|kickback|skull press|triceps press|french press)\b/i.test(
+      name,
+    )
+  ) {
+    return false;
+  }
+  if (/\bfarmers?\s*walk\b/i.test(name)) {
+    return false;
+  }
+  if (
+    ISOLATION_EXERCISE_HINT_REGEX.test(name) &&
+    !/\b(lunge|squat|thruster|clean|snatch|bench press|hammer press|floor press|push-up)\b/i.test(
+      name,
+    )
+  ) {
+    return false;
+  }
+
+  // 2. Multi-joint compound lifts (including chest/close-grip presses & dips)
+  if (COMPOUND_EXERCISE_HINT_REGEX.test(name)) {
+    return true;
+  }
+
+  // 3. Fallback on normalized muscles
+  const secondaryCount = ex.muscles.filter((m) => m.role === 'secondaire').length;
+  return secondaryCount >= 1 || ex.muscles.length >= 2;
+}
+
+function normalizeEntryMuscles(entry: CompactCatalogueEntry): ExerciceMuscle[] {
+  let muscles: ExerciceMuscle[] = entry.ms.map(
     (item): ExerciceMuscle => ({
       muscle: item.m,
       role: item.r === 1 ? 'principal' : 'secondaire',
@@ -128,14 +201,117 @@ const IMPORTED_EXERCICES_CATALOG: ExerciceCatalogItem[] = (
   );
 
   const lowerName = entry.n.toLowerCase();
+  const fullText = `${entry.n} ${entry.st.join(' ')}`.toLowerCase();
+
+  // 1. Mollets: calf raises/presses/stretches (excluding plyo Box Jump) never dynamically work hamstrings/glutes/quads
+  if (entry.c === 'Mollets' && !/\bbox jump\b/i.test(lowerName)) {
+    muscles = muscles.filter(
+      (m) =>
+        m.role === 'principal' ||
+        (m.muscle !== 'Ischio-jambiers' &&
+          m.muscle !== 'Fessiers' &&
+          m.muscle !== 'Quadriceps'),
+    );
+  }
+
+  // 2. Abdominaux: pure trunk/hip-flexion ab exercises falsely list Quadriceps (rectus femoris / psoas confusion),
+  //    except true squat/lunge/step movements verified in instructions
+  if (
+    entry.c === 'Abdominaux' &&
+    !/\b(lunge|fente|squat|step|jump|saut)\b/i.test(fullText)
+  ) {
+    muscles = muscles.filter(
+      (m) => m.role === 'principal' || m.muscle !== 'Quadriceps',
+    );
+  }
+
+  // 3. Dos straight-arm shoulder extensions (Straight Arm Pulldown / Cable Incline Pushdown):
+  //    elbows stay extended/fixed -> remove Biceps and ensure Triceps (long head) + Épaules secondary
+  if (
+    entry.c === 'Dos' &&
+    STRAIGHT_ARM_LAT_NAME_REGEX.test(lowerName) &&
+    (/bras tendus|tendant tes coudes/.test(fullText) || entry.id === 10172)
+  ) {
+    muscles = muscles.filter((m) => m.muscle !== 'Biceps');
+    if (!muscles.some((m) => m.muscle === 'Triceps')) {
+      muscles.push({ muscle: 'Triceps', role: 'secondaire' });
+    }
+    if (!muscles.some((m) => m.muscle === 'Épaules')) {
+      muscles.push({ muscle: 'Épaules', role: 'secondaire' });
+    }
+  }
+
+  // 4. Romanian Deadlifts & Stiff/Straight-Leg Deadlifts: verified hamstring hinge target in instructions
+  if (
+    entry.c === 'Cuisses & Fessiers' &&
+    RDL_HAMSTRING_NAME_REGEX.test(lowerName) &&
+    !/abductor|adductor/i.test(lowerName) &&
+    /ischio-jambiers/.test(fullText)
+  ) {
+    const existing = muscles.filter(
+      (m) => m.muscle !== 'Ischio-jambiers' && m.muscle !== 'Fessiers' && m.muscle !== 'Lombaires',
+    );
+    const hasGlutes = muscles.some((m) => m.muscle === 'Fessiers');
+    const hasLowerBack = muscles.some((m) => m.muscle === 'Lombaires');
+    muscles = [
+      { muscle: 'Ischio-jambiers', role: 'principal' },
+      ...(hasGlutes ? [{ muscle: 'Fessiers', role: 'secondaire' as const }] : []),
+      ...(hasLowerBack ? [{ muscle: 'Lombaires', role: 'secondaire' as const }] : []),
+      ...existing.map((m) => ({ ...m, role: 'secondaire' as const })),
+    ];
+  }
+
+  // 5. Kneeling squat variations (e.g. 10102 Barbell Squat (On Knees)): verified kneeling hip-hinge -> Fessiers principal, Quadriceps secondary
+  if (
+    entry.c === 'Cuisses & Fessiers' &&
+    KNEELING_SQUAT_NAME_REGEX.test(lowerName) &&
+    /genoux/.test(fullText)
+  ) {
+    const others = muscles.filter(
+      (m) => m.muscle !== 'Fessiers' && m.muscle !== 'Quadriceps',
+    );
+    muscles = [
+      { muscle: 'Fessiers', role: 'principal' },
+      { muscle: 'Quadriceps', role: 'secondaire' },
+      ...others.map((m) => ({ ...m, role: 'secondaire' as const })),
+    ];
+  }
+
+  // 6. Leg Presses, Machine/Sled/Smith Hack Squats & verified standing knee-dominant Squats:
+  //    Quadriceps must be 'principal' while preserving Fessiers involvement as 'secondaire'
+  if (
+    entry.c === 'Cuisses & Fessiers' &&
+    !KNEELING_SQUAT_NAME_REGEX.test(lowerName) &&
+    (LEG_PRESS_OR_SLED_HACK_REGEX.test(lowerName) ||
+      (KNEE_DOMINANT_SQUAT_NAME_REGEX.test(lowerName) &&
+        !/\b(plyo|jump|supported|bosu|reach|band squat row)\b/i.test(lowerName)))
+  ) {
+    const others = muscles.filter((m) => m.muscle !== 'Quadriceps');
+    const hasGlutes = others.some((m) => m.muscle === 'Fessiers');
+    muscles = [
+      { muscle: 'Quadriceps', role: 'principal' },
+      ...(hasGlutes ? [] : [{ muscle: 'Fessiers', role: 'secondaire' as const }]),
+      ...others.map((m) => ({ ...m, role: 'secondaire' as const })),
+    ];
+  }
+
   const hasMuscle = (m: string) => muscles.some((item) => item.muscle === m);
-  if (/lunge|squat|squatting|step up|thruster/.test(lowerName)) {
+  if (/lunge|squat|squatting|step up|thruster/.test(lowerName) && entry.c !== 'Mollets') {
     if (!hasMuscle('Quadriceps')) muscles.push({ muscle: 'Quadriceps', role: 'secondaire' });
     if (!hasMuscle('Fessiers')) muscles.push({ muscle: 'Fessiers', role: 'secondaire' });
   }
   if (/bowling|plank|twist/.test(lowerName) && !hasMuscle('Abdominaux')) {
     muscles.push({ muscle: 'Abdominaux', role: 'secondaire' });
   }
+
+  return muscles;
+}
+
+const IMPORTED_EXERCICES_CATALOG: ExerciceCatalogItem[] = (
+  catalogueFullRaw as CompactCatalogueEntry[]
+).map((entry) => {
+  const media = resolveCatalogueMediaUrls(entry.im, entry.gf);
+  const muscles = normalizeEntryMuscles(entry);
 
   return {
     id: entry.id,
@@ -720,7 +896,7 @@ export function getExercisePreferenceCategory(
 }
 
 const NON_STANDARD_EXERCISE_REGEX =
-  /\b(v\.\s*[234]|supported squat|stepbox|support head|step-up lunge|step up lunge|step-up split squat|step up split squat|step up single leg balance|bowling|stork stance|arm blaster|on stability ball|on exercise ball|bosu|potty squat|groin crunch|waiter|waiting|prisoner|swimmer|bear crawl|alligator|windshield|judo flip|kayak|jackknife|side-to-side|around the world|swing 360|stalder|maltese|skin the cat|self assisted|inverse leg curl|plyo|depth jump|leg raised|towel|reverse bench|side plank with|behind neck|behind head|guillotine|korean dips?|back lever|front lever|planche|muscle[- ]?up|(?:one|single) (?:arm|hand) (?:pull[- ]?up|chin[- ]?up|push[- ]?up|dip)|archer (?:pull[- ]?up|push[- ]?up)|shoulder tap|chest tap|against wall|handstand|elevator|sissy squat|jefferson|thruster|clean and jerk|snatch|bicep curl lunge|squatting.*curl)\b|push-up \(wall\)|march sit \(wall\)|\((?:male|female)\)/i;
+  /\b(v\.\s*[234]|supported squat|stepbox|support head|step-up lunge|step up lunge|step-up split squat|step up split squat|step up single leg balance|bowling|stork stance|arm blaster|on stability ball|on exercise ball|bosu|potty squat|groin crunch|waiter|waiting|prisoner|swimmer|bear crawl|alligator|windshield|judo flip|kayak|jackknife|side-to-side|around the world|swing 360|stalder|maltese|skin the cat|self assisted|inverse leg curl|plyo|depth jump|leg raised|towel|reverse bench|side plank with|behind neck|behind head|guillotine|korean dips?|back lever|front lever|planche|muscle[- ]?up|(?:one|single) (?:arm|hand) (?:pull[- ]?up|chin[- ]?up|push[- ]?up|dip)|archer (?:pull[- ]?up|push[- ]?up)|shoulder tap|chest tap|against wall|handstand|elevator|sissy squat|jefferson|thruster|clean and jerk|snatch|bicep curl lunge|squatting.*curl|inside leg kick|outside leg kick)\b|barbell squat \(on knees\)|kneeling jump squat|push-up \(wall\)|march sit \(wall\)|\((?:male|female)\)/i;
 
 export function isNonStandardCatalogExercise(
   ex: Pick<ExerciceCatalogItem, 'nom' | 'materiel'>,

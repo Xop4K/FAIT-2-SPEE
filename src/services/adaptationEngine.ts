@@ -18,7 +18,9 @@ import {
   classifyMovementPattern,
   getPushPullRole,
   getSimilarExerciseReplacements,
+  resolveExerciseVolumeContext,
 } from './programGenerator';
+import { computeProgrammeListMuscleVolumes } from './volumeCalculator';
 import { assessExerciseSafety, getValidatedCautionSet } from './safetyFilter';
 import {
   computeSeanceVolume,
@@ -686,14 +688,13 @@ function evaluateSystemicFatigue(
 function estimateMuscleWeeklySetsAcrossActiveProgrammes(
   activeProgrammes: Programme[],
 ): Map<string, number> {
+  const summaries = computeProgrammeListMuscleVolumes(activeProgrammes, {
+    resolveMovement: resolveExerciseVolumeContext,
+  });
   const map = new Map<string, number>();
-  for (const prog of activeProgrammes) {
-    const sessionsPerWeek = Math.max(1, prog.joursPlanifies?.length ?? 1);
-    for (const pe of prog.exercices) {
-      const cat = EXERCICES_BY_ID.get(pe.exerciceId);
-      if (!cat) continue;
-      const primary = getExercisePrimaryMuscle(cat);
-      map.set(primary, (map.get(primary) ?? 0) + pe.nombreSeries * sessionsPerWeek);
+  for (const summary of summaries) {
+    if (summary.seriesDirectes > 0) {
+      map.set(summary.muscle, summary.seriesDirectes);
     }
   }
   return map;

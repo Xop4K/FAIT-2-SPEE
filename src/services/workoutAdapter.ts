@@ -1,4 +1,8 @@
-import { EXERCICES_BY_ID, getExerciseEquipmentRequirements } from '../data/catalog';
+import {
+  EXERCICES_BY_ID,
+  getExerciseEquipmentRequirements,
+  isCompoundExerciseItem,
+} from '../data/catalog';
 import type {
   DurationLearningComponents,
   DurationLearningState,
@@ -444,18 +448,14 @@ function getCustomSetupOverrideSec(
   return matchedMax;
 }
 
-const ISOLATION_REGEX =
-  /\b(curl|pushdown|kickback|raise|lateral|front raise|fly|crossover|cross-over|crunch|sit-up|calf|shrug|wrist|abduction|adduction|écarté|élévation|mollet)\b/i;
-
-const COMPOUND_REGEX =
-  /\b(squat|deadlift|soulevé|bench|développé|press|row|tirage|pulldown|pull-up|pull up|chin-up|chin up|lunge|fente|dip|hip thrust|glute bridge|clean|snatch|thruster|good morning|leg press)\b/i;
-
 function isCompoundExercise(ex: AdaptableExerciseInput): boolean {
-  const name = ex.nom.toLowerCase();
-  if (COMPOUND_REGEX.test(name)) return true;
-  if (ISOLATION_REGEX.test(name)) return false;
-  const secondaryCount = ex.muscles.filter((m) => m.role === 'secondaire').length;
-  return secondaryCount >= 1 || ex.muscles.length >= 2;
+  const catItem = EXERCICES_BY_ID.get(ex.exerciceId);
+  return isCompoundExerciseItem({
+    nom: ex.nom,
+    categorie: catItem?.categorie,
+    muscles: catItem?.muscles ?? ex.muscles,
+    instructionsFr: catItem?.instructionsFr,
+  });
 }
 
 function getPrincipalMuscles(ex: AdaptableExerciseInput): string[] {
