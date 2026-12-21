@@ -9,6 +9,7 @@ import {
 } from '../src/data/catalog';
 import {
   computeDaysMuscleVolumes,
+  formatActualRepRangesSummary,
   generateThreeProgrammes,
   getBiomechanicalOrderTier,
   getExerciseMovementFamily,
@@ -485,6 +486,43 @@ describe('P2.4a-5 (B4) — Ordre biomécanique des exercices', () => {
             prevStation = station;
           }
         }
+      }
+    }
+  });
+});
+
+describe('Cohérence des paramètres affichés et taxonomie ciblée', () => {
+  it('classe les tirages verticaux/horizontaux "Lateral" comme polyarticulaires et Standing Pelvic Tilt comme non-polyarticulaire', () => {
+    for (const id of [10007, 10150, 10177, 12616, 11356, 11347, 12736]) {
+      const ex = EXERCICES_BY_ID.get(id);
+      expect(ex, `Exercice ${id} introuvable`).toBeDefined();
+      expect(isCompoundExerciseItem(ex!), `${id} ${ex!.nom}`).toBe(true);
+    }
+    // 10153 (Cable Cross-Over Lateral Pulldown) reste non-polyarticulaire (non-régression B3)
+    expect(isCompoundExerciseItem(EXERCICES_BY_ID.get(10153)!)).toBe(false);
+    // 11364 (Standing Pelvic Tilt) ne doit pas être traité comme polyarticulaire de force T0
+    expect(isCompoundExerciseItem(EXERCICES_BY_ID.get(11364)!)).toBe(false);
+  });
+
+  it('aligne le résumé et la rationale de chaque option sur les plages de répétitions réellement générées', () => {
+    const fullGym = GYMS[0];
+    for (const goal of GOALS) {
+      const profile = makeProfile(fullGym, 4, goal);
+      const options = generateThreeProgrammes(profile, [fullGym], DEFAULT_PREFS);
+      for (const opt of options) {
+        const summary = formatActualRepRangesSummary(opt.days);
+        expect(summary.length).toBeGreaterThan(0);
+        expect(opt.rationale).toContain(summary);
+      }
+      if (goal === 'prise_masse') {
+        const obj = options.find((o) => o.strategie === 'objectif')!;
+        expect(obj.rationale).not.toContain('8–12 reps');
+        expect(obj.rationale).toContain('polyarticulaires 6–9');
+        expect(obj.rationale).toContain('isolations 10–14');
+      }
+      if (goal === 'endurance') {
+        const obj = options.find((o) => o.strategie === 'objectif')!;
+        expect(obj.rationale).toContain('15–20 reps');
       }
     }
   });

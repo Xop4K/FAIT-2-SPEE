@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  formatActualRepRangesSummary,
   generateThreeProgrammes,
   replaceExerciseInGeneratedOption,
   type GeneratedProgrammeOption,
@@ -164,12 +165,19 @@ export function ProgramGeneratorModal({
                     <p className="text-xs text-[#A1A1AA] leading-relaxed">{opt.description}</p>
                   </div>
 
-                  <div className="pt-2 border-t border-white/[0.08] flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-white/90 tabular-nums">
-                    <span>~{formatDurationMinutes(opt.dureeMoyenneMin)} / séance</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{totalSetsWeek} séries / sem.</span>
-                    <span aria-hidden="true">·</span>
-                    <span>Repos {opt.reposSec}s</span>
+                  <div className="pt-2 border-t border-white/[0.08] space-y-1 text-[11px] text-white/90 tabular-nums">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <span>~{formatDurationMinutes(opt.dureeMoyenneMin)} / séance</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{totalSetsWeek} séries / sem.</span>
+                      <span aria-hidden="true">·</span>
+                      <span>Repos {opt.reposSec}s</span>
+                    </div>
+                    {formatActualRepRangesSummary(opt.days) && (
+                      <p className="text-[11px] text-[#B794F6] font-medium">
+                        {formatActualRepRangesSummary(opt.days)}
+                      </p>
+                    )}
                   </div>
                 </button>
               );

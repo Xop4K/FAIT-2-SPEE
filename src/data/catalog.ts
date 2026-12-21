@@ -173,10 +173,17 @@ export function isCompoundExerciseItem(ex: {
   if (/\bfarmers?\s*walk\b/i.test(name)) {
     return false;
   }
+  if (/\bpelvic tilt\b/i.test(name) && !/\bbridge\b/i.test(name)) {
+    return false;
+  }
   if (
     ISOLATION_EXERCISE_HINT_REGEX.test(name) &&
     !/\b(lunge|squat|thruster|clean|snatch|bench press|hammer press|floor press|push-up)\b/i.test(
       name,
+    ) &&
+    !(
+      !/\bcross[- ]?over\b/i.test(name) &&
+      /\b(pulldown|high row)\b/i.test(name)
     )
   ) {
     return false;

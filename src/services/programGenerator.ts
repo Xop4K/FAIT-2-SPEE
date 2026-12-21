@@ -5090,11 +5090,11 @@ function buildOptionForStrategy(
       }
     }
 
-    // Apply biomechanical tier ordering across all strategies when a session has more than 2 exercises:
+    // Apply biomechanical tier ordering across all strategies when a session has at least 2 exercises:
     // - 'optimise': preserves consecutive equipment-station grouping within each tier
     // - 'equilibre' / 'objectif': strictly stable sort by tier preserving relative order within each tier
     let orderedItems = [...chosenItems];
-    if (orderedItems.length > 2) {
+    if (orderedItems.length >= 2) {
       const tiers = [0, 1, 2, 3].map((tier) =>
         orderedItems.filter((item) => getBiomechanicalOrderTier(item) === tier),
       );
@@ -5356,6 +5356,25 @@ function buildOptionForStrategy(
       ? ` (hiérarchie : ${goalChainLabel})`
       : '';
 
+  const actualRepSummary = formatActualRepRangesSummary(days);
+  const strengthSets = days.flatMap((d) =>
+    d.exercices
+      .filter((e) => e.categorie !== 'Cardio')
+      .map((e) => e.nombreSeries),
+  );
+  const actualSetsSummary =
+    strengthSets.length > 0
+      ? Math.min(...strengthSets) === Math.max(...strengthSets)
+        ? `${strengthSets[0]} séries`
+        : `${Math.min(...strengthSets)}–${Math.max(...strengthSets)} séries`
+      : '';
+  const prescriptionSummary = [actualSetsSummary, actualRepSummary]
+    .filter(Boolean)
+    .join(' · ');
+  const prescriptionNote = prescriptionSummary
+    ? `${prescriptionSummary}, repos ${prescription.restSec}s`
+    : `repos ${prescription.restSec}s`;
+
   const metaByStrat: Record<
     Exclude<ProgrammeStrategie, 'manuel'>,
     { titre: string; sousTitre: string; description: string; rationale: string }
@@ -5365,14 +5384,14 @@ function buildOptionForStrategy(
       sousTitre: `Harmonieux · ${labelForGoal(primaryGoal)}`,
       description:
         'Répartition symétrique poussée/tirage et chaîne antérieure/postérieure, sans doublon de mouvement dans une même séance.',
-      rationale: `Calibré sur ${labelForGoal(primaryGoal)}${secondaryNote} (${profile.niveau}, ${days.length} séance(s)/sem., ratio poussée/tirage ${equilibrePousseeTirage.pousseeSeries}:${equilibrePousseeTirage.tirageSeries}).`,
+      rationale: `Calibré sur ${labelForGoal(primaryGoal)}${secondaryNote} (${profile.niveau}, ${days.length} séance(s)/sem., ${prescriptionNote}, ratio poussée/tirage ${equilibrePousseeTirage.pousseeSeries}:${equilibrePousseeTirage.tirageSeries}).`,
     },
     optimise: {
       titre: 'Programme 2 · Optimisé',
       sousTitre: 'Pôles matériel groupés & transitions réduites',
       description:
         'Sélectionne des polyarticulaires haut rendement autour de 1 à 2 postes matériel par séance pour réduire les installations.',
-      rationale: `${changementsMaterielTotal} changement(s) de poste matériel sur la semaine${salle ? ` dans « ${salle.nom} »` : ''}${secondaryNote}, calibré sous ${profile.dureeMaxSeanceMin} min.`,
+      rationale: `${changementsMaterielTotal} changement(s) de poste matériel sur la semaine${salle ? ` dans « ${salle.nom} »` : ''}${secondaryNote} (${prescriptionNote}), calibré sous ${profile.dureeMaxSeanceMin} min.`,
     },
     objectif: {
       titre: 'Programme 3 · Orienté objectif',
@@ -5381,8 +5400,8 @@ function buildOptionForStrategy(
         'Adapte la structure des séances, la sélection des mouvements, le volume et les plages de répétitions sur ta hiérarchie d’objectifs et tes zones prioritaires.',
       rationale:
         priorityOrder.length > 0
-          ? `Priorités : ${priorityOrder.join(' > ')} · Objectifs : ${goalChainLabel} (${prescription.repsMin}–${prescription.repsMax} reps, repos ${prescription.restSec}s).`
-          : `Structuré pour ${goalChainLabel} (${prescription.repsMin}–${prescription.repsMax} reps, repos ${prescription.restSec}s).`,
+          ? `Priorités : ${priorityOrder.join(' > ')} · Objectifs : ${goalChainLabel} (${prescriptionNote}).`
+          : `Structuré pour ${goalChainLabel} (${prescriptionNote}).`,
     },
   };
 
@@ -5402,6 +5421,48 @@ function buildOptionForStrategy(
     objectifsUtilises: orderedGoals,
     changementsMaterielTotal,
   };
+}
+
+export function formatActualRepRangesSummary(
+  days: ReadonlyArray<{
+    exercices: ReadonlyArray<
+      Pick<GeneratedExercisePlan, 'exerciceId' | 'categorie' | 'repetitionsMin' | 'repetitionsMax'>
+    >;
+  }>,
+): string {
+  let compMin = Infinity;
+  let compMax = -Infinity;
+  let isoMin = Infinity;
+  let isoMax = -Infinity;
+
+  for (const day of days) {
+    for (const ex of day.exercices) {
+      if (ex.categorie === 'Cardio') continue;
+      const item = EXERCICES_BY_ID.get(ex.exerciceId);
+      const isComp = item
+        ? isCompoundExerciseItem(item)
+        : isCompoundExerciseItem({ nom: '', categorie: ex.categorie, muscles: [] });
+      if (isComp) {
+        compMin = Math.min(compMin, ex.repetitionsMin);
+        compMax = Math.max(compMax, ex.repetitionsMax);
+      } else {
+        isoMin = Math.min(isoMin, ex.repetitionsMin);
+        isoMax = Math.max(isoMax, ex.repetitionsMax);
+      }
+    }
+  }
+
+  const hasComp = Number.isFinite(compMin) && Number.isFinite(compMax);
+  const hasIso = Number.isFinite(isoMin) && Number.isFinite(isoMax);
+  if (hasComp && hasIso) {
+    if (compMin === isoMin && compMax === isoMax) {
+      return `${compMin}–${compMax} reps`;
+    }
+    return `polyarticulaires ${compMin}–${compMax} · isolations ${isoMin}–${isoMax} reps`;
+  }
+  if (hasComp) return `${compMin}–${compMax} reps`;
+  if (hasIso) return `${isoMin}–${isoMax} reps`;
+  return '';
 }
 
 function labelForGoal(goal: FitnessGoal): string {

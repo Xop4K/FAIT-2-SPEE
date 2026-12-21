@@ -83,11 +83,11 @@ const EXPERIENCE_PRESETS: Array<{ months: number; label: string }> = [
 ];
 
 export const GOAL_META: Array<{ value: FitnessGoal; label: string; hint: string }> = [
-  { value: 'prise_masse', label: 'Prise de masse musculaire', hint: 'Hypertrophie 8–12 reps, volume progressif' },
-  { value: 'force', label: 'Développement de la force', hint: 'Charges lourdes 4–6 reps, repos complets' },
-  { value: 'perte_graisse', label: 'Perte de graisse', hint: 'Densité soutenue, dépenses élevées' },
-  { value: 'remise_en_forme', label: 'Remise en forme', hint: 'Équilibre global, progression douce' },
-  { value: 'endurance', label: 'Endurance musculaire', hint: 'Séries longues 14–20 reps, repos courts' },
+  { value: 'prise_masse', label: 'Prise de masse musculaire', hint: 'Hypertrophie 6–10 reps (composés) · 10–14 (isolations)' },
+  { value: 'force', label: 'Développement de la force', hint: 'Charges lourdes 3–6 reps (composés) · 6–10 (isolations), repos longs' },
+  { value: 'perte_graisse', label: 'Perte de graisse', hint: 'Densité 10–15 reps, repos courts' },
+  { value: 'remise_en_forme', label: 'Remise en forme', hint: 'Équilibre global 10–14 reps, progression douce' },
+  { value: 'endurance', label: 'Endurance musculaire', hint: 'Séries longues 15–20 reps, repos courts' },
 ];
 
 const PRIORITY_MUSCLES = [
