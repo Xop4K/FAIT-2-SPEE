@@ -937,6 +937,14 @@ export function validateAndSanitizeDatabase(
         s.startedAtMs <= 8_640_000_000_000_000
           ? Math.round(s.startedAtMs)
           : undefined;
+      const restEndTimeMs =
+        statut === 'en_cours' &&
+        typeof s.restEndTimeMs === 'number' &&
+        Number.isFinite(s.restEndTimeMs) &&
+        s.restEndTimeMs > 0 &&
+        s.restEndTimeMs <= 8_640_000_000_000_000
+          ? Math.round(s.restEndTimeMs)
+          : undefined;
       const dureeSecondes =
         typeof s.dureeSecondes === 'number' &&
         Number.isFinite(s.dureeSecondes) &&
@@ -1071,6 +1079,7 @@ export function validateAndSanitizeDatabase(
         abandonnee,
         exercices,
         ...(startedAtMs !== undefined ? { startedAtMs } : {}),
+        ...(restEndTimeMs !== undefined ? { restEndTimeMs } : {}),
         dureeSecondes,
         ...(dureeEstimeeInitialeMin !== undefined ? { dureeEstimeeInitialeMin } : {}),
         ...(rpeGlobal !== undefined ? { rpeGlobal } : {}),

@@ -41,6 +41,13 @@ interface SeanceViewProps {
   onExitWithoutClosing: () => void;
 }
 
+function withoutRestEndTime(s: Seance): Seance {
+  if (s.restEndTimeMs === undefined) return s;
+  const next: Seance = { ...s };
+  delete next.restEndTimeMs;
+  return next;
+}
+
 function playGentleChime() {
   try {
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -94,9 +101,25 @@ export function SeanceView({
   const [prBanner, setPrBanner] = useState<{ exerciseName: string; detail: string } | null>(null);
   const [sessionPrs, setSessionPrs] = useState<Array<{ exerciseName: string; detail: string }>>([]);
 
-  // Timestamp-based rest timer (accurate even if screen sleeps / tab is backgrounded)
-  const [restEndTime, setRestEndTime] = useState<number | null>(null);
-  const [secondsLeft, setSecondsLeft] = useState(0);
+  // Timestamp-based rest timer (persisted on Seance so it survives backgrounding and full app restarts)
+  const initialRestEndTime = (() => {
+    if (
+      seance.statut !== 'en_cours' ||
+      typeof seance.restEndTimeMs !== 'number' ||
+      !Number.isFinite(seance.restEndTimeMs) ||
+      seance.restEndTimeMs <= 0
+    ) {
+      return null;
+    }
+    const rounded = Math.round(seance.restEndTimeMs);
+    return rounded > Date.now() ? rounded : null;
+  })();
+  const [restEndTime, setRestEndTime] = useState<number | null>(initialRestEndTime);
+  const [secondsLeft, setSecondsLeft] = useState(() =>
+    initialRestEndTime !== null
+      ? Math.max(0, Math.ceil((initialRestEndTime - Date.now()) / 1000))
+      : 0,
+  );
   const fallbackStartMsRef = useRef<{ seanceId: number; startedAtMs: number } | null>(null);
   if (!fallbackStartMsRef.current || fallbackStartMsRef.current.seanceId !== seance.id) {
     fallbackStartMsRef.current = {
@@ -112,20 +135,32 @@ export function SeanceView({
     ? Math.round(seance.startedAtMs!)
     : fallbackStartMsRef.current.startedAtMs;
   const backfilledSeanceIdsRef = useRef<Set<number>>(new Set());
+  const clearedExpiredRestIdsRef = useRef<Set<number>>(new Set());
   const chimePlayedRef = useRef(false);
+  const seanceRef = useRef(seance);
+  seanceRef.current = seance;
+  const onUpdateSeanceRef = useRef(onUpdateSeance);
+  onUpdateSeanceRef.current = onUpdateSeance;
+  const sessionStartMsRef = useRef(sessionStartMs);
+  sessionStartMsRef.current = sessionStartMs;
 
   useEffect(() => {
-    if (
-      seance.statut === 'en_cours' &&
-      !hasPersistedStartMs &&
-      !backfilledSeanceIdsRef.current.has(seance.id)
-    ) {
-      backfilledSeanceIdsRef.current.add(seance.id);
-      onUpdateSeance({
-        ...seance,
-        startedAtMs: sessionStartMs,
-      });
-    }
+    if (seance.statut !== 'en_cours') return;
+    const needsStartBackfill =
+      !hasPersistedStartMs && !backfilledSeanceIdsRef.current.has(seance.id);
+    const hasExpiredRest =
+      typeof seance.restEndTimeMs === 'number' &&
+      Number.isFinite(seance.restEndTimeMs) &&
+      seance.restEndTimeMs <= Date.now() &&
+      !clearedExpiredRestIdsRef.current.has(seance.id);
+    if (!needsStartBackfill && !hasExpiredRest) return;
+    if (needsStartBackfill) backfilledSeanceIdsRef.current.add(seance.id);
+    if (hasExpiredRest) clearedExpiredRestIdsRef.current.add(seance.id);
+    const base = hasExpiredRest ? withoutRestEndTime(seance) : seance;
+    onUpdateSeance({
+      ...base,
+      startedAtMs: sessionStartMs,
+    });
   }, [seance, hasPersistedStartMs, sessionStartMs, onUpdateSeance]);
 
   const [rpeGlobal, setRpeGlobal] = useState<number | undefined>(seance.rpeGlobal);
@@ -230,7 +265,7 @@ export function SeanceView({
     setInstructionsOpen(false);
   }, [currentExercice?.id, currentExercice?.exerciceId, targetChargeKg]);
 
-  // Rest countdown effect
+  // Rest countdown effect (refreshed immediately on visibilitychange when returning from Android background)
   useEffect(() => {
     if (restEndTime === null) {
       setSecondsLeft(0);
@@ -242,6 +277,12 @@ export function SeanceView({
       if (remaining <= 0) {
         setRestEndTime(null);
         setSecondsLeft(0);
+        if (seanceRef.current.restEndTimeMs !== undefined) {
+          onUpdateSeanceRef.current({
+            ...withoutRestEndTime(seanceRef.current),
+            startedAtMs: sessionStartMsRef.current,
+          });
+        }
         if (!chimePlayedRef.current && db.preferences.sonFinRepos) {
           chimePlayedRef.current = true;
           playGentleChime();
@@ -251,24 +292,51 @@ export function SeanceView({
       }
     };
 
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        tick();
+      }
+    };
+
     tick();
     const id = window.setInterval(tick, 250);
-    return () => window.clearInterval(id);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
   }, [restEndTime, db.preferences.sonFinRepos]);
 
   const effectiveRestSec = seance.adaptation?.dureeReposSec ?? db.preferences.dureeReposDefaut;
 
-  const startRest = () => {
-    chimePlayedRef.current = false;
-    setRestEndTime(Date.now() + effectiveRestSec * 1000);
+  const adjustRest = (deltaSec: number) => {
+    if (restEndTime === null) return;
+    const next = Math.round(restEndTime + deltaSec * 1000);
+    const now = Date.now();
+    if (next <= now) {
+      setRestEndTime(null);
+      setSecondsLeft(0);
+      onUpdateSeance({
+        ...withoutRestEndTime(seance),
+        startedAtMs: sessionStartMs,
+      });
+      return;
+    }
+    setRestEndTime(next);
+    setSecondsLeft(Math.max(1, Math.ceil((next - now) / 1000)));
+    onUpdateSeance({
+      ...seance,
+      startedAtMs: sessionStartMs,
+      restEndTimeMs: next,
+    });
   };
 
-  const adjustRest = (deltaSec: number) => {
-    setRestEndTime((prev) => {
-      if (prev === null) return null;
-      const next = prev + deltaSec * 1000;
-      if (next <= Date.now()) return null;
-      return next;
+  const skipRest = () => {
+    setRestEndTime(null);
+    setSecondsLeft(0);
+    onUpdateSeance({
+      ...withoutRestEndTime(seance),
+      startedAtMs: sessionStartMs,
     });
   };
 
@@ -355,13 +423,19 @@ export function SeanceView({
       return ex;
     });
 
+    const shouldStartRest = !(isLastSet && isLastExercise);
+    const nextRestEndMs = shouldStartRest
+      ? Math.round(Date.now() + effectiveRestSec * 1000)
+      : undefined;
     const elapsedSec = computeSeanceElapsedSeconds(sessionStartMs);
+    const baseSeance = shouldStartRest ? seance : withoutRestEndTime(seance);
     const updatedSeance: Seance = {
-      ...seance,
+      ...baseSeance,
       startedAtMs: sessionStartMs,
       statut: isLastSet && isLastExercise ? 'terminee' : 'en_cours',
       dureeSecondes: isLastSet && isLastExercise ? elapsedSec : seance.dureeSecondes,
       exercices: updatedExercices,
+      ...(nextRestEndMs !== undefined ? { restEndTimeMs: nextRestEndMs } : {}),
     };
 
     onUpdateSeance(updatedSeance);
@@ -374,8 +448,13 @@ export function SeanceView({
       setSerieIndex((s) => s + 1);
     }
 
-    if (!(isLastSet && isLastExercise)) {
-      startRest();
+    if (nextRestEndMs !== undefined) {
+      chimePlayedRef.current = false;
+      setRestEndTime(nextRestEndMs);
+      setSecondsLeft(Math.max(1, Math.ceil((nextRestEndMs - Date.now()) / 1000)));
+    } else {
+      setRestEndTime(null);
+      setSecondsLeft(0);
     }
   };
 
@@ -441,7 +520,7 @@ export function SeanceView({
     });
 
     const updatedSeance: Seance = {
-      ...seance,
+      ...withoutRestEndTime(seance),
       startedAtMs: sessionStartMs,
       statut: isLastExercise ? 'terminee' : 'en_cours',
       dureeSecondes: isLastExercise
@@ -451,6 +530,7 @@ export function SeanceView({
     };
     onUpdateSeance(updatedSeance);
     setRestEndTime(null);
+    setSecondsLeft(0);
     setExIndex((i) => i + 1);
     setSerieIndex(0);
   };
@@ -484,7 +564,7 @@ export function SeanceView({
     const handleCompleteConfirm = () => {
       const trimmedNote = commentairePostSeance.trim();
       onFinishAndClose({
-        ...seance,
+        ...withoutRestEndTime(seance),
         startedAtMs: sessionStartMs,
         statut: 'terminee',
         dureeSecondes: effectiveDurationSec,
@@ -708,7 +788,7 @@ export function SeanceView({
             </button>
             <button
               type="button"
-              onClick={() => setRestEndTime(null)}
+              onClick={skipRest}
               className="flex-1 max-w-[220px] min-h-[44px] px-4 rounded-xl border border-[#8B5CF6] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 hover:bg-[#8B5CF6]/15"
             >
               <SkipForward className="h-4 w-4" aria-hidden="true" />

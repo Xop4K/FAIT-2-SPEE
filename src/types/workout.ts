@@ -140,6 +140,7 @@ export interface Seance {
   abandonnee: boolean;
   exercices: SeanceExercice[];
   startedAtMs?: number;
+  restEndTimeMs?: number;
   dureeSecondes?: number;
   dureeEstimeeInitialeMin?: number;
   rpeGlobal?: number; // 1-10

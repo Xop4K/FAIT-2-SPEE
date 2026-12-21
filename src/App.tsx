@@ -229,8 +229,10 @@ export default function App() {
   };
 
   const handleFinishAndCloseSeance = (updated: Seance) => {
-    const nextSeances = db.seances.map((s) => (s.id === updated.id ? updated : s));
-    const nextLearning = recordWorkoutDurationSample(db, updated);
+    const cleanedUpdated: Seance = { ...updated };
+    delete cleanedUpdated.restEndTimeMs;
+    const nextSeances = db.seances.map((s) => (s.id === cleanedUpdated.id ? cleanedUpdated : s));
+    const nextLearning = recordWorkoutDurationSample(db, cleanedUpdated);
     const intermediateDb: WorkoutDatabase = {
       ...db,
       seances: nextSeances,
@@ -322,12 +324,14 @@ export default function App() {
           s.startedAtMs > 0
             ? computeSeanceElapsedSeconds(s.startedAtMs, nowMs)
             : undefined);
-        return {
+        const abandonedSeance: Seance = {
           ...s,
           statut: 'manquee',
           abandonnee: true,
           ...(resolvedDuree !== undefined ? { dureeSecondes: resolvedDuree } : {}),
         };
+        delete abandonedSeance.restEndTimeMs;
+        return abandonedSeance;
       }),
     };
     commitDb(nextDb);
