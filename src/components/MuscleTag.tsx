@@ -2,32 +2,83 @@ import { useState } from 'react';
 import { Dumbbell } from 'lucide-react';
 import { getMuscleIconPath } from '../data/catalog';
 
+export type MuscleTagSize = 'sm' | 'md' | 'lg';
+
 interface MuscleTagProps {
   muscle: string;
+  role?: 'principal' | 'secondaire';
+  size?: MuscleTagSize;
 }
 
-export function MuscleTag({ muscle }: MuscleTagProps) {
+const ICON_BOX_CLASSES: Record<MuscleTagSize, string> = {
+  sm: 'h-12 w-12 rounded-xl p-1',
+  md: 'h-16 w-16 rounded-2xl p-1',
+  lg: 'h-20 w-20 rounded-2xl p-1.5',
+};
+
+const FALLBACK_ICON_CLASSES: Record<MuscleTagSize, string> = {
+  sm: 'h-5 w-5',
+  md: 'h-7 w-7',
+  lg: 'h-8 w-8',
+};
+
+export function MuscleTag({ muscle, role, size = 'sm' }: MuscleTagProps) {
   const [imgError, setImgError] = useState(false);
   const iconPath = getMuscleIconPath(muscle);
+  const isPrimary = role === 'principal';
+  const isSecondary = role === 'secondaire';
+
+  const containerClasses = isPrimary
+    ? 'bg-[#281C3E] border-[#7C3AED] text-white'
+    : isSecondary
+      ? 'bg-[#23232E] border-white/[0.14] text-[#E4E4E7]'
+      : 'bg-[#23232E] border-white/[0.08] text-[#F5F5F7]';
+
+  const tileClasses = isPrimary
+    ? 'bg-[#F3F0FA] ring-2 ring-[#5B21B6]'
+    : isSecondary
+      ? 'bg-[#F3F0FA] ring-1 ring-[#7C3AED]/70'
+      : 'bg-[#F3F0FA] ring-1 ring-[#312E38]/15';
 
   return (
-    <span className="inline-flex items-center gap-2.5 rounded-2xl bg-[#23232E] border border-white/[0.06] pl-1.5 pr-3 py-1.5 text-xs font-medium text-[#F5F5F7]">
+    <span
+      className={`inline-flex items-center gap-2.5 rounded-2xl border pl-1.5 pr-3.5 py-1.5 text-xs font-medium ${containerClasses}`}
+    >
       {iconPath && !imgError ? (
-        <span className="h-9 w-9 rounded-xl bg-[#E6E4EE] flex items-center justify-center p-1 shrink-0">
+        <span
+          className={`${ICON_BOX_CLASSES[size]} ${tileClasses} flex items-center justify-center shrink-0`}
+        >
           <img
             src={iconPath}
             alt=""
             aria-hidden="true"
-            className="h-7 w-7 object-contain"
+            className="h-full w-full object-contain"
             onError={() => setImgError(true)}
           />
         </span>
       ) : (
-        <span className="h-9 w-9 rounded-xl bg-[#2C2541] flex items-center justify-center shrink-0">
-          <Dumbbell className="h-4.5 w-4.5 text-[#A78BFA]" aria-hidden="true" />
+        <span
+          className={`${ICON_BOX_CLASSES[size]} bg-[#2C2541] flex items-center justify-center shrink-0`}
+        >
+          <Dumbbell
+            className={`${FALLBACK_ICON_CLASSES[size]} text-[#A78BFA]`}
+            aria-hidden="true"
+          />
         </span>
       )}
-      <span className="whitespace-nowrap">{muscle}</span>
+      <span className="flex flex-col leading-tight">
+        <span className="whitespace-nowrap font-semibold">{muscle}</span>
+        {isPrimary && (
+          <span className="text-[10px] font-semibold uppercase tracking-wide text-[#C4B5FD] mt-0.5">
+            Principal
+          </span>
+        )}
+        {isSecondary && (
+          <span className="text-[10px] font-medium uppercase tracking-wide text-[#A1A1AA] mt-0.5">
+            Secondaire
+          </span>
+        )}
+      </span>
     </span>
   );
 }

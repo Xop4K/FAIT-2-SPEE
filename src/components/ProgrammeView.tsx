@@ -291,7 +291,7 @@ export function ProgrammeView({
                   </p>
                   <div className="flex flex-wrap gap-2">
                     {muscles.map((muscle) => (
-                      <MuscleTag key={muscle} muscle={muscle} />
+                      <MuscleTag key={muscle} muscle={muscle} size="sm" />
                     ))}
                   </div>
                 </div>
@@ -462,7 +462,12 @@ function ProgrammeDetail({
 
               <div className="flex flex-wrap gap-2">
                 {ex.muscles.map((m) => (
-                  <MuscleTag key={m.muscle} muscle={m.muscle} />
+                  <MuscleTag
+                    key={m.muscle}
+                    muscle={m.muscle}
+                    role={m.role}
+                    size="md"
+                  />
                 ))}
               </div>
 

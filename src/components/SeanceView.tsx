@@ -889,7 +889,12 @@ export function SeanceView({
 
           <div className="flex flex-wrap gap-2">
             {currentExercice.muscles.map((m) => (
-              <MuscleTag key={m.muscle} muscle={m.muscle} />
+              <MuscleTag
+                key={m.muscle}
+                muscle={m.muscle}
+                role={m.role}
+                size="md"
+              />
             ))}
           </div>
 

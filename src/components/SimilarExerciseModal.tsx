@@ -129,9 +129,14 @@ export function SimilarExerciseModal({
                 Exercice actuel
               </p>
               <p className="text-sm font-bold text-white">{current.nom}</p>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-2">
                 {current.muscles.map((m) => (
-                  <MuscleTag key={m.muscle} muscle={m.muscle} />
+                  <MuscleTag
+                    key={m.muscle}
+                    muscle={m.muscle}
+                    role={m.role}
+                    size="sm"
+                  />
                 ))}
               </div>
               {currentSafety && currentSafety.verdict !== 'compatible' && (

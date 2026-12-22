@@ -712,7 +712,7 @@ describe('Parcours E2E complets FAIT 2 SPEE (Étape 6)', () => {
 
     const sw = fs.readFileSync(path.join(root, 'public/sw.js'), 'utf8');
     expect(sw).toContain('url.origin !== self.location.origin');
-    expect(sw).toContain("fait2spee-app-v2");
+    expect(sw).toContain("fait2spee-app-v3");
 
     const manifest = fs.readFileSync(
       path.join(root, 'android/app/src/main/AndroidManifest.xml'),

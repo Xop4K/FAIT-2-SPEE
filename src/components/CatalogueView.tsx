@@ -237,19 +237,23 @@ export function CatalogueView({
                     setSelectedMuscle(active ? 'Tous' : muscle);
                     setVisibleCount(PAGE_SIZE);
                   }}
-                  className={`min-h-[38px] pl-1.5 pr-3 py-1 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors shrink-0 inline-flex items-center gap-2 border ${
+                  className={`min-h-[48px] pl-1.5 pr-3.5 py-1 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors shrink-0 inline-flex items-center gap-2.5 border ${
                     active
                       ? 'bg-[#35234F] border-[#8B5CF6] text-white'
-                      : 'bg-[#23232E] border-transparent text-[#A1A1AA] hover:text-white'
+                      : 'bg-[#23232E] border-white/[0.06] text-[#D4D4D8] hover:text-white'
                   }`}
                 >
                   {iconPath && (
-                    <span className="h-6 w-6 rounded-lg bg-[#E6E4EE] flex items-center justify-center p-0.5 shrink-0">
+                    <span
+                      className={`h-10 w-10 rounded-lg bg-[#F3F0FA] flex items-center justify-center p-0.5 shrink-0 ${
+                        active ? 'ring-2 ring-[#5B21B6]' : 'ring-1 ring-[#312E38]/15'
+                      }`}
+                    >
                       <img
                         src={iconPath}
                         alt=""
                         aria-hidden="true"
-                        className="h-5 w-5 object-contain"
+                        className="h-full w-full object-contain"
                       />
                     </span>
                   )}
@@ -489,9 +493,14 @@ function ExerciseDetailModal({
         {/* Muscles */}
         <div className="space-y-2">
           <p className="text-xs font-semibold text-[#A1A1AA]">Muscles sollicités</p>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2.5">
             {exercice.muscles.map((m) => (
-              <MuscleTag key={`${m.muscle}-${m.role}`} muscle={m.muscle} />
+              <MuscleTag
+                key={`${m.muscle}-${m.role}`}
+                muscle={m.muscle}
+                role={m.role}
+                size="lg"
+              />
             ))}
           </div>
         </div>

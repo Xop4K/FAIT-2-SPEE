@@ -1,4 +1,4 @@
-const APP_CACHE_NAME = 'fait2spee-app-v2';
+const APP_CACHE_NAME = 'fait2spee-app-v3';
 const PRESERVED_CACHES = new Set([APP_CACHE_NAME, 'fait2spee-media-v1']);
 
 const CORE_ASSETS = [

@@ -367,7 +367,7 @@ describe('Service Worker, mediaCache anti-HTML et workflow APK Android', () => {
   it('vérifie la configuration du Service Worker (v2, Network-First, blocage HTML média), main.tsx et android-apk.yml', () => {
     const root = process.cwd();
     const sw = fs.readFileSync(path.join(root, 'public/sw.js'), 'utf8');
-    expect(sw).toContain("const APP_CACHE_NAME = 'fait2spee-app-v2'");
+    expect(sw).toContain("const APP_CACHE_NAME = 'fait2spee-app-v3'");
     expect(sw).toContain('isCatalogueMediaPath');
     expect(sw).toContain('isHtmlResponse');
     expect(sw).toContain('isImageResponse');
