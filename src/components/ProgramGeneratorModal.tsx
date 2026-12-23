@@ -26,6 +26,15 @@ import type {
   UserProfile,
 } from '../types/workout';
 import { SimilarExerciseModal } from './SimilarExerciseModal';
+import {
+  getLocalizedEquipment,
+  getLocalizedExerciseName,
+  getLocalizedMuscle,
+  getLocalizedWeekday,
+  localizeServiceMessage,
+  useI18n,
+} from '../i18n';
+import type { WeekdayCode } from '../types/workout';
 
 interface ProgramGeneratorModalProps {
   profile: UserProfile;
@@ -51,6 +60,7 @@ export function ProgramGeneratorModal({
   onSelectProgrammeOption,
   onClose,
 }: ProgramGeneratorModalProps) {
+  const { lang, tr } = useI18n();
   const generatedOptions = useMemo(
     () => generateThreeProgrammes(profile, salles, preferences, durationLearning),
     [profile, salles, preferences, durationLearning],
@@ -79,6 +89,19 @@ export function ProgramGeneratorModal({
       ? salles.find((s) => s.id === activeOption.salleId) ?? null
       : null;
 
+  const formatDayLabel = (jour: string) =>
+    getLocalizedWeekday(jour as WeekdayCode, lang);
+
+  const formatRepRangeSummary = (days: GeneratedProgrammeOption['days']) => {
+    const raw = formatActualRepRangesSummary(days);
+    if (!raw || lang === 'fr') return raw;
+    return raw
+      .replace(/\bPlages réelles\s*:/i, 'Actual ranges:')
+      .replace(/\brép\./g, 'reps')
+      .replace(/\bcomposés\b/g, 'compounds')
+      .replace(/\bisolations\b/g, 'isolations');
+  };
+
   const handleSelectStrat = (strat: GeneratedProgrammeOption['strategie']) => {
     setSelectedStrat(strat);
     const opt = options.find((o) => o.strategie === strat);
@@ -100,17 +123,21 @@ export function ProgramGeneratorModal({
           <div className="min-w-0">
             <p className="text-[11px] font-bold tracking-wider uppercase text-[#B794F6] flex items-center gap-1.5">
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              3 propositions personnalisées
+              {tr('3 propositions personnalisées', '3 personalized options')}
             </p>
             <h2 id="generator-title" className="mt-1 text-xl font-bold text-[#F5F5F7]">
-              Compare et choisis ton programme
+              {tr('Compare et choisis ton programme', 'Compare and choose your program')}
             </h2>
             <p className="mt-1 text-xs text-[#A1A1AA] tabular-nums">
-              {profile.seancesParSemaine} séance(s)/semaine · Max{' '}
-              {formatDurationMinutes(profile.dureeMaxSeanceMin)} ·{' '}
-              {activeOption.salleNom}
+              {tr(
+                `${profile.seancesParSemaine} séance(s)/semaine · Max ${formatDurationMinutes(profile.dureeMaxSeanceMin)} · ${localizeServiceMessage(activeOption.salleNom, lang)}`,
+                `${profile.seancesParSemaine} session(s)/week · Max ${formatDurationMinutes(profile.dureeMaxSeanceMin)} · ${localizeServiceMessage(activeOption.salleNom, lang)}`,
+              )}
               {durationLearning && durationLearning.nbSeancesApprises > 0
-                ? ` · Calibré sur ${durationLearning.nbSeancesApprises} séance(s)`
+                ? tr(
+                    ` · Calibré sur ${durationLearning.nbSeancesApprises} séance(s)`,
+                    ` · Calibrated from ${durationLearning.nbSeancesApprises} session(s)`,
+                  )
                 : ''}
             </p>
           </div>
@@ -122,12 +149,12 @@ export function ProgramGeneratorModal({
               className="min-h-[40px] px-3 rounded-xl bg-[#23232E] hover:bg-[#2C2C3A] text-xs font-semibold text-[#F5F5F7] flex items-center gap-1.5"
             >
               <SlidersHorizontal className="h-3.5 w-3.5 text-[#B794F6]" aria-hidden="true" />
-              <span className="hidden sm:inline">Modifier mon profil</span>
+              <span className="hidden sm:inline">{tr('Modifier mon profil', 'Edit my profile')}</span>
             </button>
             <button
               type="button"
               onClick={onClose}
-              aria-label="Fermer"
+              aria-label={tr('Fermer', 'Close')}
               className="min-h-[44px] min-w-[44px] rounded-xl bg-[#23232E] text-[#A1A1AA] hover:text-white flex items-center justify-center"
             >
               <X className="h-5 w-5" />
@@ -145,6 +172,7 @@ export function ProgramGeneratorModal({
                 (s, d) => s + d.exercices.reduce((es, e) => es + e.nombreSeries, 0),
                 0,
               );
+              const repSummary = formatRepRangeSummary(opt.days);
               return (
                 <button
                   key={opt.strategie}
@@ -158,24 +186,24 @@ export function ProgramGeneratorModal({
                 >
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-bold">{opt.titre}</span>
+                      <span className="text-sm font-bold">{localizeServiceMessage(opt.titre, lang)}</span>
                       {isSelected && <Check className="h-4 w-4 text-[#35D07F] shrink-0" />}
                     </div>
-                    <p className="text-xs font-semibold text-[#B794F6]">{opt.sousTitre}</p>
-                    <p className="text-xs text-[#A1A1AA] leading-relaxed">{opt.description}</p>
+                    <p className="text-xs font-semibold text-[#B794F6]">{localizeServiceMessage(opt.sousTitre, lang)}</p>
+                    <p className="text-xs text-[#A1A1AA] leading-relaxed">{localizeServiceMessage(opt.description, lang)}</p>
                   </div>
 
                   <div className="pt-2 border-t border-white/[0.08] space-y-1 text-[11px] text-white/90 tabular-nums">
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <span>~{formatDurationMinutes(opt.dureeMoyenneMin)} / séance</span>
+                      <span>~{formatDurationMinutes(opt.dureeMoyenneMin)} / {tr('séance', 'session')}</span>
                       <span aria-hidden="true">·</span>
-                      <span>{totalSetsWeek} séries / sem.</span>
+                      <span>{tr(`${totalSetsWeek} séries / sem.`, `${totalSetsWeek} sets / wk`)}</span>
                       <span aria-hidden="true">·</span>
-                      <span>Repos {opt.reposSec}s</span>
+                      <span>{tr(`Repos ${opt.reposSec}s`, `Rest ${opt.reposSec}s`)}</span>
                     </div>
-                    {formatActualRepRangesSummary(opt.days) && (
+                    {repSummary && (
                       <p className="text-[11px] text-[#B794F6] font-medium">
-                        {formatActualRepRangesSummary(opt.days)}
+                        {repSummary}
                       </p>
                     )}
                   </div>
@@ -190,13 +218,14 @@ export function ProgramGeneratorModal({
               <AlertTriangle className="h-4 w-4 text-[#F59E0B] shrink-0 mt-0.5" />
               <div className="space-y-1.5">
                 {activeOption.avertissements.map((w, idx) => (
-                  <p key={idx}>{w}</p>
+                  <p key={idx}>{localizeServiceMessage(w, lang)}</p>
                 ))}
                 {activeOption.musclesLimites && activeOption.musclesLimites.length > 0 && (
                   <ul className="space-y-1 pt-1 border-t border-[#F59E0B]/20 text-[11px] text-[#FDE68A]">
                     {activeOption.musclesLimites.map((ml) => (
                       <li key={ml.groupe}>
-                        <strong>{ml.groupe} :</strong> {ml.raison}
+                        <strong>{getLocalizedMuscle(ml.groupe, lang)} :</strong>{' '}
+                        {localizeServiceMessage(ml.raison, lang)}
                       </li>
                     ))}
                   </ul>
@@ -207,25 +236,31 @@ export function ProgramGeneratorModal({
 
           {/* Indicative non-medical disclaimer */}
           <div className="rounded-2xl bg-[#23232E] border border-white/[0.06] px-3.5 py-2.5 text-[11px] text-[#A1A1AA] leading-relaxed">
-            {activeOption.mentionNonMedicale}
+            {tr(
+              activeOption.mentionNonMedicale,
+              'Guidance only, not medical advice. Stop immediately if you experience pain and consult a qualified professional if needed.',
+            )}
           </div>
 
           {/* Selected Option Rationale + Weekly Volume */}
           <div className="rounded-2xl bg-[#23232E] p-4 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <p className="text-sm font-bold text-white">{activeOption.titre}</p>
-                <p className="text-xs text-[#A1A1AA] mt-0.5">{activeOption.rationale}</p>
+                <p className="text-sm font-bold text-white">{localizeServiceMessage(activeOption.titre, lang)}</p>
+                <p className="text-xs text-[#A1A1AA] mt-0.5">{localizeServiceMessage(activeOption.rationale, lang)}</p>
               </div>
               <div className="text-xs text-[#35D07F] font-semibold tabular-nums shrink-0">
-                Jours : {activeOption.days.map((d) => d.jour).join(' · ')}
+                {tr('Jours :', 'Days:')} {activeOption.days.map((d) => formatDayLabel(d.jour)).join(' · ')}
               </div>
             </div>
 
             {activeOption.volumeHebdoParMuscle.length > 0 && (
               <div className="pt-2 border-t border-white/[0.06] space-y-2">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-[#A1A1AA]">
-                  Volume hebdomadaire par groupe musculaire (séries directes)
+                  {tr(
+                    'Volume hebdomadaire par groupe musculaire (séries directes)',
+                    'Weekly volume by muscle group (direct sets)',
+                  )}
                 </p>
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 text-xs tabular-nums">
                   {activeOption.volumeHebdoParMuscle.map((vol) => (
@@ -233,12 +268,12 @@ export function ProgramGeneratorModal({
                       key={vol.muscle}
                       className="rounded-xl bg-[#17171F] px-3 py-2 flex items-center justify-between gap-2"
                     >
-                      <span className="text-[#F5F5F7] truncate">{vol.muscle}</span>
+                      <span className="text-[#F5F5F7] truncate">{getLocalizedMuscle(vol.muscle, lang)}</span>
                       <span className="font-bold text-[#B794F6] shrink-0">
-                        {vol.seriesDirectes} s.
+                        {vol.seriesDirectes} {tr('s.', 's.')}
                         {vol.seriesIndirectes > 0 && (
                           <span className="ml-1 font-normal text-[10px] text-[#A1A1AA]">
-                            +{vol.seriesIndirectes} ind.
+                            +{vol.seriesIndirectes} {tr('ind.', 'ind.')}
                           </span>
                         )}
                       </span>
@@ -252,7 +287,7 @@ export function ProgramGeneratorModal({
           {/* Detailed Day Breakdown */}
           <div className="space-y-2.5">
             <p className="text-xs font-bold uppercase tracking-wider text-[#A1A1AA]">
-              Détail des séances ({activeOption.days.length})
+              {tr(`Détail des séances (${activeOption.days.length})`, `Session breakdown (${activeOption.days.length})`)}
             </p>
 
             {activeOption.days.map((day) => {
@@ -272,19 +307,17 @@ export function ProgramGeneratorModal({
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-xs font-bold text-[#8B5CF6] inline-flex items-center gap-1">
                           <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-                          {day.jour}
+                          {formatDayLabel(day.jour)}
                         </span>
                         <span className="text-sm font-bold text-white truncate">
-                          {day.nom}
+                          {localizeServiceMessage(day.nom, lang)}
                         </span>
                       </div>
                       <p className="text-xs text-[#A1A1AA] tabular-nums truncate">
-                        {day.exercices.length} ex. · {totalSets} séries · ~
-                        {formatDurationMinutes(day.dureeEstimeeMin)}
-                        {day.dureeMaterielMin > 0
-                          ? ` (dont ~${formatDurationMinutes(day.dureeMaterielMin)} matériel)`
-                          : ''}
-                        {' · '}Repos {day.reposSec}s
+                        {tr(
+                          `${day.exercices.length} ex. · ${totalSets} séries · ~${formatDurationMinutes(day.dureeEstimeeMin)}${day.dureeMaterielMin > 0 ? ` (dont ~${formatDurationMinutes(day.dureeMaterielMin)} matériel)` : ''} · Repos ${day.reposSec}s`,
+                          `${day.exercices.length} ex. · ${totalSets} sets · ~${formatDurationMinutes(day.dureeEstimeeMin)}${day.dureeMaterielMin > 0 ? ` (incl. ~${formatDurationMinutes(day.dureeMaterielMin)} setup)` : ''} · Rest ${day.reposSec}s`,
+                        )}
                       </p>
                     </div>
 
@@ -301,15 +334,17 @@ export function ProgramGeneratorModal({
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#A1A1AA] pt-1">
                         <span className="inline-flex items-center gap-1">
                           <Dumbbell className="h-3.5 w-3.5 text-[#B794F6]" aria-hidden="true" />
-                          Muscles : {day.groupesMusculaires.join(' · ')}
+                          {tr('Muscles :', 'Muscles:')}{' '}
+                          {day.groupesMusculaires.map((m) => getLocalizedMuscle(m, lang)).join(' · ')}
                         </span>
                         <span className="inline-flex items-center gap-1">
                           <Wrench className="h-3.5 w-3.5 text-[#B794F6]" aria-hidden="true" />
-                          Matériel : {day.materielsRequis.join(' · ')}
+                          {tr('Matériel :', 'Equipment:')}{' '}
+                          {day.materielsRequis.map((eq) => getLocalizedEquipment(eq, lang)).join(' · ')}
                         </span>
                         <span className="inline-flex items-center gap-1">
                           <Clock className="h-3.5 w-3.5 text-[#35D07F]" aria-hidden="true" />
-                          Repos : {day.reposSec}s
+                          {tr(`Repos : ${day.reposSec}s`, `Rest: ${day.reposSec}s`)}
                         </span>
                       </div>
 
@@ -321,10 +356,13 @@ export function ProgramGeneratorModal({
                           >
                             <div className="min-w-0 flex-1">
                               <p className="font-semibold text-white truncate">
-                                {ex.ordre}. {ex.nom}
+                                {ex.ordre}. {getLocalizedExerciseName(ex.exerciceId, lang) || ex.nom}
                               </p>
                               <p className="text-[11px] text-[#A1A1AA] truncate">
-                                {ex.musclesPrincipaux.join(', ') || ex.categorie} · {ex.materiel}
+                                {ex.musclesPrincipaux.length > 0
+                                  ? ex.musclesPrincipaux.map((m) => getLocalizedMuscle(m, lang)).join(', ')
+                                  : getLocalizedMuscle(ex.categorie, lang)}{' '}
+                                · {getLocalizedEquipment(ex.materiel, lang)}
                               </p>
                             </div>
                             <div className="flex items-center gap-2 shrink-0">
@@ -339,11 +377,14 @@ export function ProgramGeneratorModal({
                                     exerciceId: ex.exerciceId,
                                   })
                                 }
-                                title="Voir l'animation ou remplacer par un exercice similaire"
+                                title={tr(
+                                  "Voir l'animation ou remplacer par un exercice similaire",
+                                  'View animation or replace with a similar exercise',
+                                )}
                                 className="min-h-[34px] px-2.5 rounded-lg bg-[#23232E] hover:bg-[#35234F] text-[#B794F6] hover:text-white text-[11px] font-semibold inline-flex items-center gap-1 transition-colors"
                               >
                                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span className="hidden sm:inline">Remplacer</span>
+                                <span className="hidden sm:inline">{tr('Remplacer', 'Replace')}</span>
                               </button>
                             </div>
                           </div>
@@ -360,10 +401,13 @@ export function ProgramGeneratorModal({
             <label className="rounded-2xl bg-[#23232E] p-3.5 flex items-center justify-between gap-3 cursor-pointer">
               <div className="min-w-0">
                 <p className="text-xs font-bold text-white">
-                  Remplacer mes programmes actifs actuels
+                  {tr('Remplacer mes programmes actifs actuels', 'Replace my current active programs')}
                 </p>
                 <p className="text-[11px] text-[#A1A1AA]">
-                  Ton historique de séances reste intact dans tous les cas.
+                  {tr(
+                    'Ton historique de séances reste intact dans tous les cas.',
+                    'Your workout history always stays intact.',
+                  )}
                 </p>
               </div>
               <input
@@ -383,7 +427,7 @@ export function ProgramGeneratorModal({
             onClick={onClose}
             className="min-h-[48px] px-4 rounded-2xl bg-[#23232E] hover:bg-[#2C2C3A] text-white text-xs font-bold"
           >
-            Fermer
+            {tr('Fermer', 'Close')}
           </button>
           <button
             type="button"
@@ -391,7 +435,7 @@ export function ProgramGeneratorModal({
             className="flex-1 sm:flex-none min-h-[48px] px-6 rounded-2xl bg-[#8B5CF6] hover:bg-[#7C3AED] text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors"
           >
             <Check className="h-4 w-4" aria-hidden="true" />
-            Choisir ce programme
+            {tr('Choisir ce programme', 'Choose this program')}
           </button>
         </div>
       </div>

@@ -17,6 +17,11 @@ import {
 } from '../services/workoutAdapter';
 import type { CustomEquipment, Salle, SalleType, TransitionSettings } from '../types/workout';
 import { TransitionEditor } from './TransitionEditor';
+import {
+  getLocalizedEquipment,
+  getLocalizedEquipmentHint,
+  useI18n,
+} from '../i18n';
 
 interface SallesModalProps {
   salles: Salle[];
@@ -35,6 +40,7 @@ export function SallesModal({
   onClose,
   startInCreateMode = false,
 }: SallesModalProps) {
+  const { tr } = useI18n();
   const [editing, setEditing] = useState<{ salle: Salle; isNew: boolean } | null>(() => {
     if (!startInCreateMode) return null;
     const nextId = Math.max(0, ...salles.map((s) => s.id)) + 1;
@@ -57,7 +63,7 @@ export function SallesModal({
       className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Gestion des salles d'entraînement"
+      aria-label={tr("Gestion des salles d'entraînement", 'Gym management')}
     >
       <div className="w-full sm:max-w-2xl max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#17171F] border border-white/[0.08] p-6 space-y-5">
         {editing ? (
@@ -79,16 +85,21 @@ export function SallesModal({
                   <Building2 className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <div>
-                  <h2 className="text-lg font-bold text-[#F5F5F7]">Mes salles</h2>
+                  <h2 className="text-lg font-bold text-[#F5F5F7]">
+                    {tr('Mes salles', 'My gyms')}
+                  </h2>
                   <p className="text-xs text-[#A1A1AA]">
-                    Définis précisément le matériel et les machines de chaque salle.
+                    {tr(
+                      'Définis précisément le matériel et les machines de chaque salle.',
+                      'Specify the exact equipment and machines available at each gym.',
+                    )}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Fermer"
+                aria-label={tr('Fermer', 'Close')}
                 className="min-h-[44px] min-w-[44px] rounded-xl bg-[#23232E] flex items-center justify-center text-[#A1A1AA] hover:text-white shrink-0"
               >
                 <X className="h-5 w-5" />
@@ -98,10 +109,13 @@ export function SallesModal({
             {salles.length === 0 ? (
               <div className="rounded-2xl bg-[#23232E] p-6 text-center space-y-3">
                 <p className="text-sm font-semibold text-[#F5F5F7]">
-                  Aucune salle enregistrée
+                  {tr('Aucune salle enregistrée', 'No gyms saved yet')}
                 </p>
                 <p className="text-xs text-[#A1A1AA] leading-relaxed">
-                  Crée une ou plusieurs salles (Home Gym, salle de sport, voyage...) avec tes types de poulies, bancs et machines.
+                  {tr(
+                    'Crée une ou plusieurs salles (Home Gym, salle de sport, voyage...) avec tes types de poulies, bancs et machines.',
+                    'Create one or more gyms (Home Gym, commercial gym, travel...) with your cables, benches, and machines.',
+                  )}
                 </p>
               </div>
             ) : (
@@ -122,9 +136,10 @@ export function SallesModal({
                       <div className="min-w-0">
                         <p className="text-sm font-bold text-[#F5F5F7] truncate">{salle.nom}</p>
                         <p className="text-xs text-[#A1A1AA] tabular-nums mt-0.5">
-                          {salle.materiels.length + customCount} équipement
-                          {salle.materiels.length + customCount > 1 ? 's' : ''} · {realizableCount} exercices réalisables
-                          {salle.tempsTransition ? ' · Temps matériel réglés' : ''}
+                          {tr(
+                            `${salle.materiels.length + customCount} équipement${salle.materiels.length + customCount > 1 ? 's' : ''} · ${realizableCount} exercices réalisables${salle.tempsTransition ? ' · Temps matériel réglés' : ''}`,
+                            `${salle.materiels.length + customCount} item${salle.materiels.length + customCount !== 1 ? 's' : ''} · ${realizableCount} available exercises${salle.tempsTransition ? ' · Setup times set' : ''}`,
+                          )}
                         </p>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
@@ -136,7 +151,7 @@ export function SallesModal({
                               salle: { ...salle, materiels: [...salle.materiels] },
                             })
                           }
-                          aria-label={`Modifier ${salle.nom}`}
+                          aria-label={tr(`Modifier ${salle.nom}`, `Edit ${salle.nom}`)}
                           className="min-h-[40px] min-w-[40px] rounded-xl bg-[#17171F] hover:bg-[#0B0B0F] text-[#B794F6] flex items-center justify-center transition-colors"
                         >
                           <Edit3 className="h-4 w-4" />
@@ -144,7 +159,7 @@ export function SallesModal({
                         <button
                           type="button"
                           onClick={() => onDeleteSalle(salle.id)}
-                          aria-label={`Supprimer ${salle.nom}`}
+                          aria-label={tr(`Supprimer ${salle.nom}`, `Delete ${salle.nom}`)}
                           className="min-h-[40px] min-w-[40px] rounded-xl bg-[#17171F] hover:bg-[#0B0B0F] text-[#EF4444] flex items-center justify-center transition-colors"
                         >
                           <Trash2 className="h-4 w-4" />
@@ -162,7 +177,7 @@ export function SallesModal({
               className="w-full min-h-[48px] rounded-2xl bg-[#8B5CF6] hover:bg-[#7C3AED] text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
-              Créer une salle
+              {tr('Créer une salle', 'Create a gym')}
             </button>
           </>
         )}
@@ -184,6 +199,7 @@ function SalleEditor({
   onClose: () => void;
   onSave: (salle: Salle) => void;
 }) {
+  const { lang, tr } = useI18n();
   const [nom, setNom] = useState(initial.nom);
   const [selected, setSelected] = useState<Set<string>>(
     () => new Set(normalizeSalleMateriels(initial.materiels)),
@@ -294,11 +310,16 @@ function SalleEditor({
     e.preventDefault();
     const trimmed = nom.trim();
     if (!trimmed) {
-      setError('Donne un nom à cette salle.');
+      setError(tr('Donne un nom à cette salle.', 'Please enter a name for this gym.'));
       return;
     }
     if (selected.size === 0 && customEquipments.length === 0) {
-      setError('Sélectionne au moins un équipement (ex : Poids du corps (sol)).');
+      setError(
+        tr(
+          'Sélectionne au moins un équipement (ex : Poids du corps (sol)).',
+          'Select at least one equipment item (e.g. Bodyweight (Floor)).',
+        ),
+      );
       return;
     }
     const effectiveType: SalleType =
@@ -320,20 +341,22 @@ function SalleEditor({
           <button
             type="button"
             onClick={onBack}
-            aria-label="Retour à la liste des salles"
+            aria-label={tr('Retour à la liste des salles', 'Back to gyms list')}
             className="min-h-[44px] min-w-[44px] rounded-xl bg-[#23232E] flex items-center justify-center text-[#A1A1AA] hover:text-white shrink-0"
           >
             <ArrowLeft className="h-5 w-5" />
           </button>
           <h2 className="text-lg font-bold text-[#F5F5F7] truncate">
-            {isNew ? 'Nouvelle salle' : `Modifier ${initial.nom}`}
+            {isNew
+              ? tr('Nouvelle salle', 'New gym')
+              : tr(`Modifier ${initial.nom}`, `Edit ${initial.nom}`)}
           </h2>
         </div>
 
         <button
           type="button"
           onClick={onClose}
-          aria-label="Fermer"
+          aria-label={tr('Fermer', 'Close')}
           className="min-h-[44px] min-w-[44px] rounded-xl bg-[#23232E] flex items-center justify-center text-[#A1A1AA] hover:text-white shrink-0"
         >
           <X className="h-5 w-5" />
@@ -342,7 +365,7 @@ function SalleEditor({
 
       <div className="space-y-1.5">
         <label htmlFor="salle-nom" className="text-xs font-semibold text-[#A1A1AA]">
-          Nom de la salle
+          {tr('Nom de la salle', 'Gym name')}
         </label>
         <input
           id="salle-nom"
@@ -350,7 +373,10 @@ function SalleEditor({
           maxLength={60}
           value={nom}
           onChange={(e) => setNom(e.target.value)}
-          placeholder="Ex : Home Gym, Salle de quartier, Voyage..."
+          placeholder={tr(
+            'Ex : Home Gym, Salle de quartier, Voyage...',
+            'e.g. Home Gym, Local Gym, Travel...',
+          )}
           className="w-full min-h-[46px] rounded-xl bg-[#23232E] px-4 text-sm text-white placeholder:text-white/35 focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]"
         />
       </div>
@@ -358,7 +384,7 @@ function SalleEditor({
       {/* Quick Presets */}
       <div className="space-y-2">
         <span className="text-xs font-semibold text-[#A1A1AA] block">
-          Pré-remplissage rapide
+          {tr('Pré-remplissage rapide', 'Quick presets')}
         </span>
         <div className="flex flex-wrap gap-2">
           <button
@@ -366,7 +392,7 @@ function SalleEditor({
             onClick={() => applyPreset(['Poids du corps (sol)'], 'home_standard')}
             className="min-h-[36px] px-3 rounded-xl bg-[#23232E] hover:bg-[#2C2C3A] text-xs font-semibold text-[#F5F5F7] transition-colors"
           >
-            Poids du corps
+            {tr('Poids du corps', 'Bodyweight')}
           </button>
           <button
             type="button"
@@ -393,14 +419,14 @@ function SalleEditor({
             onClick={() => applyPreset(SALLE_ALL_EQUIPMENT_NAMES, 'commercial')}
             className="min-h-[36px] px-3 rounded-xl bg-[#23232E] hover:bg-[#2C2C3A] text-xs font-semibold text-[#F5F5F7] transition-colors"
           >
-            Salle complète
+            {tr('Salle complète', 'Full gym')}
           </button>
           <button
             type="button"
             onClick={() => applyPreset([])}
             className="min-h-[36px] px-3 rounded-xl bg-[#23232E]/60 hover:bg-[#23232E] text-xs font-medium text-[#A1A1AA] transition-colors"
           >
-            Tout décocher
+            {tr('Tout décocher', 'Clear all')}
           </button>
         </div>
       </div>
@@ -409,10 +435,13 @@ function SalleEditor({
       <div className="space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold text-[#A1A1AA]">
-            Équipements ({selected.size})
+            {tr(`Équipements (${selected.size})`, `Equipment (${selected.size})`)}
           </span>
           <span className="text-xs text-[#B794F6] font-semibold tabular-nums">
-            {realizableCount} exercices réalisables
+            {tr(
+              `${realizableCount} exercices réalisables`,
+              `${realizableCount} available exercises`,
+            )}
           </span>
         </div>
 
@@ -439,7 +468,9 @@ function SalleEditor({
                       }`}
                       aria-hidden="true"
                     />
-                    <span className="text-xs font-bold text-[#F5F5F7]">{group.label}</span>
+                    <span className="text-xs font-bold text-[#F5F5F7]">
+                      {getLocalizedEquipment(group.label, lang)}
+                    </span>
                     <span className="text-[11px] font-semibold text-[#B794F6] tabular-nums">
                       {selectedInGroup}/{group.options.length}
                     </span>
@@ -450,7 +481,7 @@ function SalleEditor({
                     onClick={() => toggleAllInGroup(group)}
                     className="text-[11px] font-semibold text-[#A1A1AA] hover:text-white px-2 py-1 rounded-lg transition-colors shrink-0"
                   >
-                    {allSelected ? 'Tout retirer' : 'Tout cocher'}
+                    {allSelected ? tr('Tout retirer', 'Clear all') : tr('Tout cocher', 'Select all')}
                   </button>
                 </div>
 
@@ -458,6 +489,7 @@ function SalleEditor({
                   <div className="px-3 pb-3 pt-1 grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {group.options.map((opt) => {
                       const active = selected.has(opt.name);
+                      const hint = getLocalizedEquipmentHint(opt.hint, lang);
                       return (
                         <button
                           key={opt.name}
@@ -471,10 +503,10 @@ function SalleEditor({
                         >
                           <span className="min-w-0">
                             <span className="block text-xs font-semibold leading-snug">
-                              {opt.name}
+                              {getLocalizedEquipment(opt.name, lang)}
                             </span>
                             <span className="block text-[11px] opacity-70 truncate">
-                              {opt.hint ? opt.hint : `${opt.count} exercices`}
+                              {hint ? hint : tr(`${opt.count} exercices`, `${opt.count} exercises`)}
                             </span>
                           </span>
                           {active && (
@@ -502,10 +534,16 @@ function SalleEditor({
             <Wrench className="h-4 w-4 text-[#B794F6] shrink-0" aria-hidden="true" />
             <div className="min-w-0">
               <p className="text-xs font-bold text-[#F5F5F7]">
-                Matériel personnalisé ({customEquipments.length})
+                {tr(
+                  `Matériel personnalisé (${customEquipments.length})`,
+                  `Custom equipment (${customEquipments.length})`,
+                )}
               </p>
               <p className="text-[11px] text-[#A1A1AA] truncate">
-                Ex. : poulie sur barre de traction, sangles, accessoires maison
+                {tr(
+                  'Ex. : poulie sur barre de traction, sangles, accessoires maison',
+                  'e.g. pulley on pull-up bar, straps, home accessories',
+                )}
               </p>
             </div>
           </div>
@@ -529,7 +567,8 @@ function SalleEditor({
                     <div className="min-w-0">
                       <p className="font-semibold text-white truncate">{item.nom}</p>
                       <p className="text-[11px] text-[#A1A1AA] truncate tabular-nums">
-                        Équivalent : {item.categorieReference} ·{' '}
+                        {tr('Équivalent :', 'Equivalent:')}{' '}
+                        {getLocalizedEquipment(item.categorieReference, lang)} ·{' '}
                         {formatSecondsCompact(item.tempsInstallationSec)}
                       </p>
                     </div>
@@ -538,7 +577,7 @@ function SalleEditor({
                       onClick={() =>
                         setCustomEquipments((prev) => prev.filter((c) => c.id !== item.id))
                       }
-                      aria-label={`Supprimer ${item.nom}`}
+                      aria-label={tr(`Supprimer ${item.nom}`, `Remove ${item.nom}`)}
                       className="min-h-[36px] min-w-[36px] rounded-lg bg-[#23232E] text-[#EF4444] flex items-center justify-center shrink-0"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -554,26 +593,29 @@ function SalleEditor({
                 maxLength={60}
                 value={customName}
                 onChange={(e) => setCustomName(e.target.value)}
-                placeholder="Nom (ex : Kit poulie sur barre de traction)"
+                placeholder={tr(
+                  'Nom (ex : Kit poulie sur barre de traction)',
+                  'Name (e.g. Pulley kit on pull-up bar)',
+                )}
                 className="w-full min-h-[40px] rounded-lg bg-[#23232E] px-3 text-xs text-white placeholder:text-white/35 focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]"
               />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <select
-                  aria-label="Catégorie équivalente du catalogue"
+                  aria-label={tr('Catégorie équivalente du catalogue', 'Equivalent catalog category')}
                   value={customCategory}
                   onChange={(e) => setCustomCategory(e.target.value)}
                   className="min-h-[40px] rounded-lg bg-[#23232E] px-2.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]"
                 >
                   {SALLE_ALL_EQUIPMENT_NAMES.map((name) => (
                     <option key={name} value={name}>
-                      Équivalent : {name}
+                      {tr('Équivalent :', 'Equivalent:')} {getLocalizedEquipment(name, lang)}
                     </option>
                   ))}
                 </select>
                 <div className="flex items-center justify-between gap-2 rounded-lg bg-[#23232E] px-3 min-h-[40px]">
-                  <span className="text-[11px] text-[#A1A1AA]">Installation</span>
+                  <span className="text-[11px] text-[#A1A1AA]">{tr('Installation', 'Setup')}</span>
                   <select
-                    aria-label="Temps d'installation en secondes"
+                    aria-label={tr("Temps d'installation en secondes", 'Setup time in seconds')}
                     value={customSetupSec}
                     onChange={(e) => setCustomSetupSec(Number(e.target.value))}
                     className="bg-transparent text-xs font-bold text-[#B794F6] focus:outline-none"
@@ -593,7 +635,7 @@ function SalleEditor({
                 className="w-full min-h-[38px] rounded-xl bg-[#35234F] hover:bg-[#432B63] disabled:opacity-40 text-xs font-bold text-[#B794F6] flex items-center justify-center gap-1.5 transition-colors"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                Ajouter ce matériel personnalisé
+                {tr('Ajouter ce matériel personnalisé', 'Add custom equipment')}
               </button>
             </div>
           </div>
@@ -611,12 +653,16 @@ function SalleEditor({
             <Clock className="h-4 w-4 text-[#8B5CF6] shrink-0" aria-hidden="true" />
             <div className="min-w-0">
               <p className="text-xs font-bold text-[#F5F5F7]">
-                Temps d’installation & transitions matériel
+                {tr(
+                  'Temps d’installation & transitions matériel',
+                  'Equipment setup & transition times',
+                )}
               </p>
               <p className="text-[11px] text-[#A1A1AA] truncate tabular-nums">
-                Poulies {formatSecondsCompact(tempsTransition.pouliesSec)} · Barres{' '}
-                {formatSecondsCompact(tempsTransition.barresSec)} · Haltères{' '}
-                {formatSecondsCompact(tempsTransition.halteresSec)}
+                {tr(
+                  `Poulies ${formatSecondsCompact(tempsTransition.pouliesSec)} · Barres ${formatSecondsCompact(tempsTransition.barresSec)} · Haltères ${formatSecondsCompact(tempsTransition.halteresSec)}`,
+                  `Cables ${formatSecondsCompact(tempsTransition.pouliesSec)} · Barbells ${formatSecondsCompact(tempsTransition.barresSec)} · Dumbbells ${formatSecondsCompact(tempsTransition.halteresSec)}`,
+                )}
               </p>
             </div>
           </div>
@@ -641,7 +687,7 @@ function SalleEditor({
         type="submit"
         className="w-full min-h-[48px] rounded-2xl bg-[#8B5CF6] hover:bg-[#7C3AED] text-white text-sm font-bold transition-colors"
       >
-        Enregistrer la salle
+        {tr('Enregistrer la salle', 'Save gym')}
       </button>
     </form>
   );

@@ -24,7 +24,6 @@ import {
   EXERCICES_CATALOG,
   getExercisePreferenceCategory,
   getSalleEffectiveMateriels,
-  normalizeSearchText,
 } from '../data/catalog';
 import { NON_MEDICAL_SAFETY_DISCLAIMER } from '../services/safetyFilter';
 import { createDefaultUserProfile } from '../services/storage';
@@ -45,6 +44,25 @@ import type {
   UserProfile,
   WeekdayCode,
 } from '../types/workout';
+import {
+  EQUIPMENT_PREF_LABELS,
+  getLocalizedCategory,
+  getLocalizedEquipment,
+  getLocalizedExerciseName,
+  getLocalizedMuscle,
+  getLocalizedWeekday,
+  GOAL_FULL_LABELS,
+  GOAL_HINTS,
+  LEVEL_DESCS,
+  LEVEL_LABELS,
+  LIMITATION_HINTS,
+  LIMITATION_LABELS,
+  localizeServiceMessage,
+  matchesExerciseSearch,
+  ORGANISATION_HINTS,
+  ORGANISATION_LABELS,
+  useI18n,
+} from '../i18n';
 import { TransitionEditor } from './TransitionEditor';
 
 interface OnboardingQuestionnaireModalProps {
@@ -115,6 +133,21 @@ const ORG_OPTIONS: Array<{ value: OrganisationPreference; label: string; hint: s
   { value: 'intensif', label: 'Axée intensité', hint: 'Repos optimisés et densité de travail' },
 ];
 
+const EQUIPMENT_PREF_HINTS_EN: Record<EquipmentPreferenceCategory, string> = {
+  poids_du_corps: 'Push-ups, pull-ups, dips, planks',
+  halteres: 'Presses, rows, curls, lunges',
+  poulies: 'Pulldowns, pushdowns, extensions',
+  barres: 'Squat, bench press, deadlift, rows',
+  machines: 'Guided tracks, high stability',
+  kettlebell_elastiques: 'Swings, functional & warm-ups',
+};
+
+const TRANSITION_PRESET_LABELS_EN: Record<'commercial' | 'home_standard' | 'home_modulable', string> = {
+  commercial: 'Commercial gym',
+  home_standard: 'Standard home gym',
+  home_modulable: 'Modular home gym',
+};
+
 export function OnboardingQuestionnaireModal({
   initialProfile,
   salles,
@@ -126,6 +159,7 @@ export function OnboardingQuestionnaireModal({
   onSaveSalleTransition,
   onClose,
 }: OnboardingQuestionnaireModalProps) {
+  const { lang, tr } = useI18n();
   const [step, setStep] = useState(1);
   const [profile, setProfile] = useState<UserProfile>(() =>
     initialProfile ? { ...initialProfile } : createDefaultUserProfile(),
@@ -287,7 +321,7 @@ export function OnboardingQuestionnaireModal({
   };
 
   const searchResults = useMemo(() => {
-    const q = normalizeSearchText(searchQuery);
+    const q = searchQuery.trim();
     const gymSet = selectedSalle
       ? new Set(getSalleEffectiveMateriels(selectedSalle))
       : null;
@@ -295,7 +329,7 @@ export function OnboardingQuestionnaireModal({
     const filtered = EXERCICES_CATALOG.filter((ex) => {
       if (gymSet && !canPerformExerciseInSalle(ex, gymSet)) return false;
       if (!q) return true;
-      return normalizeSearchText(ex.nom).includes(q);
+      return matchesExerciseSearch(ex, q);
     });
     return filtered.slice(0, 24);
   }, [searchQuery, selectedSalle]);
@@ -338,7 +372,25 @@ export function OnboardingQuestionnaireModal({
     onSaveProfile(completed, generateAfter);
   };
 
-  const meta = STEP_META[step - 1];
+  const localizedStepMeta =
+    lang === 'en'
+      ? [
+          { id: 1, title: 'Your profile', subtitle: 'A few benchmarks to calibrate volume and load.' },
+          { id: 2, title: 'Your goals', subtitle: 'Choose one or more goals and your #1 priority.' },
+          { id: 3, title: 'Your availability', subtitle: 'Weekly frequency, open days, and max duration.' },
+          { id: 4, title: 'Your gym & equipment', subtitle: 'Available gear and realistic setup times.' },
+          { id: 5, title: 'Preferences & limits', subtitle: 'Preferred gear, avoided moves, and joint limits.' },
+        ]
+      : STEP_META;
+  const meta = localizedStepMeta[step - 1];
+
+  const experiencePresetLabel = (months: number, fallback: string) => {
+    if (lang !== 'en') return fallback;
+    if (months === 2) return '< 3 months';
+    if (months === 8) return '3–12 months';
+    if (months === 24) return '1–3 years';
+    return '3+ years';
+  };
 
   return (
     <div
@@ -361,7 +413,7 @@ export function OnboardingQuestionnaireModal({
               </div>
               <div>
                 <p className="text-[11px] font-bold tracking-wider uppercase text-[#B794F6] tabular-nums">
-                  Étape {step} / {TOTAL_STEPS}
+                  {tr('Étape', 'Step')} {step} / {TOTAL_STEPS}
                 </p>
                 <h2 id="onboarding-title" className="text-lg font-bold text-[#F5F5F7]">
                   {meta.title}
@@ -376,14 +428,14 @@ export function OnboardingQuestionnaireModal({
                   onClick={onSkip}
                   className="min-h-[40px] px-3 rounded-xl bg-[#23232E] hover:bg-[#2C2C3A] text-xs font-semibold text-[#A1A1AA] hover:text-white transition-colors"
                 >
-                  Passer
+                  {tr('Passer', 'Skip')}
                 </button>
               )}
               {!allowSkip && (
                 <button
                   type="button"
                   onClick={onClose}
-                  aria-label="Fermer"
+                  aria-label={tr('Fermer', 'Close')}
                   className="min-h-[44px] min-w-[44px] rounded-xl bg-[#23232E] text-[#A1A1AA] hover:text-white flex items-center justify-center"
                 >
                   <X className="h-5 w-5" />
@@ -412,13 +464,13 @@ export function OnboardingQuestionnaireModal({
             <>
               <div className="grid grid-cols-3 gap-3">
                 <label className="space-y-1.5 block">
-                  <span className="text-xs font-semibold text-[#A1A1AA]">Âge</span>
+                  <span className="text-xs font-semibold text-[#A1A1AA]">{tr('Âge', 'Age')}</span>
                   <input
                     type="number"
                     inputMode="numeric"
                     min={12}
                     max={100}
-                    placeholder="Ex : 28"
+                    placeholder={tr('Ex : 28', 'e.g. 28')}
                     value={profile.age ?? ''}
                     onChange={(e) => {
                       const v = e.target.value ? Number(e.target.value) : null;
@@ -429,13 +481,15 @@ export function OnboardingQuestionnaireModal({
                 </label>
 
                 <label className="space-y-1.5 block">
-                  <span className="text-xs font-semibold text-[#A1A1AA]">Taille (cm)</span>
+                  <span className="text-xs font-semibold text-[#A1A1AA]">
+                    {tr('Taille (cm)', 'Height (cm)')}
+                  </span>
                   <input
                     type="number"
                     inputMode="numeric"
                     min={120}
                     max={235}
-                    placeholder="Ex : 178"
+                    placeholder={tr('Ex : 178', 'e.g. 178')}
                     value={profile.tailleCm ?? ''}
                     onChange={(e) => {
                       const v = e.target.value ? Number(e.target.value) : null;
@@ -446,14 +500,16 @@ export function OnboardingQuestionnaireModal({
                 </label>
 
                 <label className="space-y-1.5 block">
-                  <span className="text-xs font-semibold text-[#A1A1AA]">Poids (kg)</span>
+                  <span className="text-xs font-semibold text-[#A1A1AA]">
+                    {tr('Poids (kg)', 'Weight (kg)')}
+                  </span>
                   <input
                     type="number"
                     inputMode="decimal"
                     step="0.5"
                     min={35}
                     max={250}
-                    placeholder="Ex : 76"
+                    placeholder={tr('Ex : 76', 'e.g. 76')}
                     value={profile.poidsKg ?? ''}
                     onChange={(e) => {
                       const v = e.target.value ? Number(e.target.value) : null;
@@ -466,7 +522,7 @@ export function OnboardingQuestionnaireModal({
 
               <div className="space-y-2">
                 <span className="text-xs font-semibold text-[#A1A1AA] block">
-                  Niveau sportif
+                  {tr('Niveau sportif', 'Experience level')}
                 </span>
                 <div className="space-y-2">
                   {LEVEL_OPTIONS.map((lvl) => {
@@ -483,8 +539,10 @@ export function OnboardingQuestionnaireModal({
                         }`}
                       >
                         <div>
-                          <p className="text-sm font-bold">{lvl.label}</p>
-                          <p className="text-xs text-[#A1A1AA] mt-0.5">{lvl.desc}</p>
+                          <p className="text-sm font-bold">{LEVEL_LABELS[lang][lvl.value]}</p>
+                          <p className="text-xs text-[#A1A1AA] mt-0.5">
+                            {lang === 'en' ? LEVEL_DESCS.en[lvl.value] : lvl.desc}
+                          </p>
                         </div>
                         {active && <Check className="h-4 w-4 text-[#B794F6] shrink-0" />}
                       </button>
@@ -496,10 +554,10 @@ export function OnboardingQuestionnaireModal({
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-[#A1A1AA]">
-                    Ancienneté en musculation
+                    {tr('Ancienneté en musculation', 'Training experience')}
                   </span>
                   <span className="text-xs font-bold text-[#B794F6] tabular-nums">
-                    {profile.ancienneteMois} mois
+                    {profile.ancienneteMois} {tr('mois', 'months')}
                   </span>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -526,7 +584,7 @@ export function OnboardingQuestionnaireModal({
                             : 'bg-[#23232E] border-transparent text-[#A1A1AA] hover:text-white'
                         }`}
                       >
-                        {exp.label}
+                        {experiencePresetLabel(exp.months, exp.label)}
                       </button>
                     );
                   })}
@@ -539,12 +597,17 @@ export function OnboardingQuestionnaireModal({
             <>
               <div className="space-y-2.5">
                 <span className="text-xs font-semibold text-[#A1A1AA] block">
-                  Objectifs sélectionnés (touche pour activer / désactiver)
+                  {tr(
+                    'Objectifs sélectionnés (touche pour activer / désactiver)',
+                    'Selected goals (tap to toggle)',
+                  )}
                 </span>
                 <div className="space-y-2">
                   {GOAL_META.map((g) => {
                     const selected = profile.objectifs.includes(g.value);
                     const isPrimary = profile.objectifPrincipal === g.value;
+                    const gLabel = GOAL_FULL_LABELS[lang][g.value] ?? g.label;
+                    const gHint = GOAL_HINTS[lang][g.value] ?? g.hint;
                     return (
                       <div
                         key={g.value}
@@ -560,14 +623,14 @@ export function OnboardingQuestionnaireModal({
                           className="flex-1 text-left min-w-0"
                         >
                           <p className="text-sm font-bold text-white flex items-center gap-2">
-                            <span>{g.label}</span>
+                            <span>{gLabel}</span>
                             {isPrimary && (
                               <span className="text-[11px] font-bold text-[#35D07F]">
-                                · Priorité n°1
+                                {tr('· Priorité n°1', '· #1 Priority')}
                               </span>
                             )}
                           </p>
-                          <p className="text-xs text-[#A1A1AA] mt-0.5">{g.hint}</p>
+                          <p className="text-xs text-[#A1A1AA] mt-0.5">{gHint}</p>
                         </button>
 
                         <div className="flex items-center gap-2 shrink-0">
@@ -579,13 +642,17 @@ export function OnboardingQuestionnaireModal({
                               }
                               className="min-h-[34px] px-2.5 rounded-xl bg-[#35234F] hover:bg-[#442C66] text-[11px] font-bold text-[#B794F6] whitespace-nowrap"
                             >
-                              Prioriser
+                              {tr('Prioriser', 'Prioritize')}
                             </button>
                           )}
                           <button
                             type="button"
                             onClick={() => toggleGoal(g.value)}
-                            aria-label={selected ? `Retirer ${g.label}` : `Ajouter ${g.label}`}
+                            aria-label={
+                              selected
+                                ? tr(`Retirer ${gLabel}`, `Remove ${gLabel}`)
+                                : tr(`Ajouter ${gLabel}`, `Add ${gLabel}`)
+                            }
                             className={`min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center border ${
                               selected
                                 ? 'bg-[#8B5CF6] border-[#8B5CF6] text-white'
@@ -604,7 +671,10 @@ export function OnboardingQuestionnaireModal({
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-[#A1A1AA]">
-                    Zones musculaires prioritaires (optionnel, max 3)
+                    {tr(
+                      'Zones musculaires prioritaires (optionnel, max 3)',
+                      'Priority muscle groups (optional, max 3)',
+                    )}
                   </span>
                   <span className="text-xs text-[#B794F6] font-semibold tabular-nums">
                     {profile.prioritesMusculaires.length}/3
@@ -624,7 +694,7 @@ export function OnboardingQuestionnaireModal({
                             : 'bg-[#23232E] border-transparent text-[#A1A1AA] hover:text-white'
                         }`}
                       >
-                        {m}
+                        {getLocalizedMuscle(m, lang)}
                       </button>
                     );
                   })}
@@ -637,7 +707,7 @@ export function OnboardingQuestionnaireModal({
             <>
               <div className="space-y-2">
                 <span className="text-xs font-semibold text-[#A1A1AA] block">
-                  Nombre de séances par semaine
+                  {tr('Nombre de séances par semaine', 'Workouts per week')}
                 </span>
                 <div className="grid grid-cols-7 gap-1.5">
                   {[1, 2, 3, 4, 5, 6, 7].map((n) => {
@@ -665,10 +735,12 @@ export function OnboardingQuestionnaireModal({
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-[#A1A1AA]">
-                    Jours disponibles
+                    {tr('Jours disponibles', 'Available days')}
                   </span>
                   <span className="text-xs text-[#B794F6] tabular-nums">
-                    {profile.joursDisponibles.length} jour(s) sélectionné(s)
+                    {lang === 'en'
+                      ? `${profile.joursDisponibles.length} day(s) selected`
+                      : `${profile.joursDisponibles.length} jour(s) sélectionné(s)`}
                   </span>
                 </div>
                 <div className="grid grid-cols-7 gap-1.5">
@@ -685,7 +757,7 @@ export function OnboardingQuestionnaireModal({
                             : 'bg-[#23232E] border-transparent text-[#A1A1AA] hover:text-white'
                         }`}
                       >
-                        {day}
+                        {getLocalizedWeekday(day, lang)}
                       </button>
                     );
                   })}
@@ -693,8 +765,10 @@ export function OnboardingQuestionnaireModal({
                 {profile.joursDisponibles.length > 0 &&
                   profile.joursDisponibles.length < profile.seancesParSemaine && (
                     <p className="text-xs text-[#F59E0B]">
-                      Tu as coché {profile.joursDisponibles.length} jour(s) pour{' '}
-                      {profile.seancesParSemaine} séances/semaine : la répartition complétera avec d’autres jours libres.
+                      {tr(
+                        `Tu as coché ${profile.joursDisponibles.length} jour(s) pour ${profile.seancesParSemaine} séances/semaine : la répartition complétera avec d’autres jours libres.`,
+                        `You selected ${profile.joursDisponibles.length} day(s) for ${profile.seancesParSemaine} sessions/week: the schedule will fill in with additional open days.`,
+                      )}
                     </p>
                   )}
               </div>
@@ -702,7 +776,10 @@ export function OnboardingQuestionnaireModal({
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-[#A1A1AA]">
-                    Durée maximale souhaitée par séance
+                    {tr(
+                      'Durée maximale souhaitée par séance',
+                      'Target max duration per workout',
+                    )}
                   </span>
                   <span className="text-sm font-bold text-[#35D07F] tabular-nums">
                     {formatDurationMinutes(profile.dureeMaxSeanceMin)}
@@ -738,14 +815,19 @@ export function OnboardingQuestionnaireModal({
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-[#A1A1AA]">
-                    Salle utilisée principalement
+                    {tr('Salle utilisée principalement', 'Primary gym')}
                   </span>
                   <button
                     type="button"
                     onClick={() => onOpenSalles(salles.length === 0)}
                     className="text-xs font-bold text-[#B794F6] hover:text-white transition-colors"
                   >
-                    {salles.length === 0 ? '+ Créer Ma salle' : 'Configurer équipements & matériel perso'}
+                    {salles.length === 0
+                      ? tr('+ Créer Ma salle', '+ Create My gym')
+                      : tr(
+                          'Configurer équipements & matériel perso',
+                          'Configure equipment & custom gear',
+                        )}
                   </button>
                 </div>
 
@@ -768,9 +850,13 @@ export function OnboardingQuestionnaireModal({
                         <div className="min-w-0">
                           <p className="text-sm font-bold truncate">{salle.nom}</p>
                           <p className="text-xs text-[#A1A1AA] tabular-nums">
-                            {eqCount} équipement{eqCount > 1 ? 's' : ''}
+                            {lang === 'en'
+                              ? `${eqCount} item${eqCount > 1 ? 's' : ''}`
+                              : `${eqCount} équipement${eqCount > 1 ? 's' : ''}`}
                             {(salle.materielsPersonnalises?.length ?? 0) > 0
-                              ? ` · dont ${salle.materielsPersonnalises!.length} personnalisé(s)`
+                              ? lang === 'en'
+                                ? ` · incl. ${salle.materielsPersonnalises!.length} custom`
+                                : ` · dont ${salle.materielsPersonnalises!.length} personnalisé(s)`
                               : ''}
                           </p>
                         </div>
@@ -789,8 +875,12 @@ export function OnboardingQuestionnaireModal({
                     }`}
                   >
                     <div>
-                      <p className="text-sm font-bold">Tout matériel (aucune restriction)</p>
-                      <p className="text-xs opacity-80">Accès à tout le catalogue d’exercices</p>
+                      <p className="text-sm font-bold">
+                        {tr('Tout matériel (aucune restriction)', 'All equipment (no restriction)')}
+                      </p>
+                      <p className="text-xs opacity-80">
+                        {tr('Accès à tout le catalogue d’exercices', 'Access to the full exercise catalog')}
+                      </p>
                     </div>
                     {profile.sallePrefereeId === null && (
                       <Check className="h-4 w-4 text-[#B794F6] shrink-0" />
@@ -805,7 +895,10 @@ export function OnboardingQuestionnaireModal({
                     <div className="flex items-center gap-2">
                       <Wrench className="h-4 w-4 text-[#B794F6]" aria-hidden="true" />
                       <p className="text-xs font-bold text-white">
-                        Temps d’installation & changement de matériel
+                        {tr(
+                          'Temps d’installation & changement de matériel',
+                          'Setup & equipment transition times',
+                        )}
                       </p>
                     </div>
                     <button
@@ -813,7 +906,11 @@ export function OnboardingQuestionnaireModal({
                       onClick={() => setTransitionsExpanded((v) => !v)}
                       className="text-xs font-semibold text-[#B794F6] flex items-center gap-1"
                     >
-                      <span>{transitionsExpanded ? 'Masquer' : 'Affiner'}</span>
+                      <span>
+                        {transitionsExpanded
+                          ? tr('Masquer', 'Hide')
+                          : tr('Affiner', 'Fine-tune')}
+                      </span>
                       <ChevronDown
                         className={`h-3.5 w-3.5 transition-transform ${
                           transitionsExpanded ? 'rotate-180' : ''
@@ -823,7 +920,10 @@ export function OnboardingQuestionnaireModal({
                   </div>
 
                   <p className="text-[11px] text-[#A1A1AA] leading-relaxed">
-                    Si tu installes tes poulies sur une barre ou changes des disques entre les exercices, choisis un profil adapté ou ajuste les durées ci-dessous.
+                    {tr(
+                      'Si tu installes tes poulies sur une barre ou changes des disques entre les exercices, choisis un profil adapté ou ajuste les durées ci-dessous.',
+                      'If you attach pulleys to a bar or swap plates between exercises, choose a matching preset or adjust the durations below.',
+                    )}
                   </p>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -834,10 +934,12 @@ export function OnboardingQuestionnaireModal({
                         onClick={() => setTransitionDraft({ ...preset.settings })}
                         className="rounded-xl bg-[#17171F] hover:bg-[#2C2C3A] p-2.5 text-left transition-colors"
                       >
-                        <p className="text-xs font-bold text-white">{preset.label}</p>
+                        <p className="text-xs font-bold text-white">
+                          {lang === 'en' ? TRANSITION_PRESET_LABELS_EN[preset.id] : preset.label}
+                        </p>
                         <p className="text-[11px] text-[#A1A1AA] mt-0.5 tabular-nums">
-                          Poulie {formatSecondsCompact(preset.settings.pouliesSec)} · Barre{' '}
-                          {formatSecondsCompact(preset.settings.barresSec)}
+                          {tr('Poulie', 'Cable')} {formatSecondsCompact(preset.settings.pouliesSec)} ·{' '}
+                          {tr('Barre', 'Bar')} {formatSecondsCompact(preset.settings.barresSec)}
                         </p>
                       </button>
                     ))}
@@ -861,7 +963,7 @@ export function OnboardingQuestionnaireModal({
             <>
               <div className="space-y-2">
                 <span className="text-xs font-semibold text-[#A1A1AA] block">
-                  Organisation préférée des séances
+                  {tr('Organisation préférée des séances', 'Preferred workout structure')}
                 </span>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {ORG_OPTIONS.map((org) => {
@@ -879,8 +981,10 @@ export function OnboardingQuestionnaireModal({
                             : 'bg-[#23232E] border-transparent text-[#F5F5F7] hover:bg-[#2B2B37]'
                         }`}
                       >
-                        <p className="text-xs font-bold">{org.label}</p>
-                        <p className="text-[11px] text-[#A1A1AA] mt-0.5">{org.hint}</p>
+                        <p className="text-xs font-bold">{ORGANISATION_LABELS[lang][org.value]}</p>
+                        <p className="text-[11px] text-[#A1A1AA] mt-0.5">
+                          {ORGANISATION_HINTS[lang][org.value]}
+                        </p>
                       </button>
                     );
                   })}
@@ -889,7 +993,10 @@ export function OnboardingQuestionnaireModal({
 
               <div className="space-y-2">
                 <span className="text-xs font-semibold text-[#A1A1AA] block">
-                  Limitations physiques ou articulations à ménager
+                  {tr(
+                    'Limitations physiques ou articulations à ménager',
+                    'Physical limitations or joints to protect',
+                  )}
                 </span>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {LIMITATIONS_META.map((lim) => {
@@ -906,8 +1013,10 @@ export function OnboardingQuestionnaireModal({
                         }`}
                       >
                         <div className="min-w-0">
-                          <p className="text-xs font-bold">{lim.label}</p>
-                          <p className="text-[11px] text-[#A1A1AA] truncate">{lim.hint}</p>
+                          <p className="text-xs font-bold">{LIMITATION_LABELS[lang][lim.value]}</p>
+                          <p className="text-[11px] text-[#A1A1AA] truncate">
+                            {LIMITATION_HINTS[lang][lim.value]}
+                          </p>
                         </div>
                         {active && <Check className="h-4 w-4 text-[#F59E0B] shrink-0" />}
                       </button>
@@ -915,7 +1024,7 @@ export function OnboardingQuestionnaireModal({
                   })}
                 </div>
                 <p className="text-[11px] text-[#A1A1AA] leading-relaxed">
-                  {NON_MEDICAL_SAFETY_DISCLAIMER}
+                  {localizeServiceMessage(NON_MEDICAL_SAFETY_DISCLAIMER, lang)}
                 </p>
               </div>
 
@@ -923,10 +1032,16 @@ export function OnboardingQuestionnaireModal({
               <div className="space-y-2">
                 <div>
                   <span className="text-xs font-semibold text-[#A1A1AA] block">
-                    Types d’équipement préférés ou à éviter
+                    {tr(
+                      'Types d’équipement préférés ou à éviter',
+                      'Preferred or avoided equipment types',
+                    )}
                   </span>
                   <p className="text-[11px] text-[#A1A1AA]/85 mt-0.5">
-                    Plus simple que de choisir exercice par exercice : indique ce que tu aimes utiliser ou ce que tu préfères laisser de côté.
+                    {tr(
+                      'Plus simple que de choisir exercice par exercice : indique ce que tu aimes utiliser ou ce que tu préfères laisser de côté.',
+                      'Faster than picking exercise by exercise: mark what you like using or prefer to leave out.',
+                    )}
                   </p>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -935,6 +1050,8 @@ export function OnboardingQuestionnaireModal({
                     const isPref = (profile.materielsPreferes ?? []).includes(opt.id);
                     const isAvoid = (profile.materielsEvites ?? []).includes(opt.id);
                     if (count === 0 && !isPref && !isAvoid) return null;
+                    const optLabel = EQUIPMENT_PREF_LABELS[lang][opt.id] ?? opt.label;
+                    const optHint = lang === 'en' ? EQUIPMENT_PREF_HINTS_EN[opt.id] : opt.hint;
                     return (
                       <div
                         key={opt.id}
@@ -947,9 +1064,9 @@ export function OnboardingQuestionnaireModal({
                         }`}
                       >
                         <div className="min-w-0">
-                          <p className="text-xs font-bold text-white truncate">{opt.label}</p>
+                          <p className="text-xs font-bold text-white truncate">{optLabel}</p>
                           <p className="text-[11px] text-[#A1A1AA] truncate">
-                            {opt.hint} · {count} ex.
+                            {optHint} · {count} ex.
                           </p>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
@@ -957,7 +1074,7 @@ export function OnboardingQuestionnaireModal({
                             type="button"
                             onClick={() => toggleEquipmentPref(opt.id, 'preferes')}
                             aria-pressed={isPref}
-                            title={`Préférer : ${opt.label}`}
+                            title={tr(`Préférer : ${optLabel}`, `Prefer: ${optLabel}`)}
                             className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors ${
                               isPref
                                 ? 'bg-[#35D07F] text-[#0E1311]'
@@ -965,13 +1082,13 @@ export function OnboardingQuestionnaireModal({
                             }`}
                           >
                             <Heart className="h-3 w-3" aria-hidden="true" />
-                            <span className="hidden sm:inline">Préféré</span>
+                            <span className="hidden sm:inline">{tr('Préféré', 'Prefer')}</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => toggleEquipmentPref(opt.id, 'evites')}
                             aria-pressed={isAvoid}
-                            title={`Éviter : ${opt.label}`}
+                            title={tr(`Éviter : ${optLabel}`, `Avoid: ${optLabel}`)}
                             className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors ${
                               isAvoid
                                 ? 'bg-[#EF4444] text-white'
@@ -979,7 +1096,7 @@ export function OnboardingQuestionnaireModal({
                             }`}
                           >
                             <Ban className="h-3 w-3" aria-hidden="true" />
-                            <span className="hidden sm:inline">Éviter</span>
+                            <span className="hidden sm:inline">{tr('Éviter', 'Avoid')}</span>
                           </button>
                         </div>
                       </div>
@@ -997,12 +1114,20 @@ export function OnboardingQuestionnaireModal({
                 >
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-white">
-                      Exercices précis (optionnel · avancé)
+                      {tr(
+                        'Exercices précis (optionnel · avancé)',
+                        'Specific exercises (optional · advanced)',
+                      )}
                     </p>
                     <p className="text-[11px] text-[#A1A1AA] truncate">
                       {profile.exercicesFavorisIds.length > 0 || profile.exercicesEvitesIds.length > 0
-                        ? `${profile.exercicesFavorisIds.length} favori(s) · ${profile.exercicesEvitesIds.length} à éviter`
-                        : 'Pour les habitués : cibler ou exclure un mouvement précis'}
+                        ? lang === 'en'
+                          ? `${profile.exercicesFavorisIds.length} favorite(s) · ${profile.exercicesEvitesIds.length} avoided`
+                          : `${profile.exercicesFavorisIds.length} favori(s) · ${profile.exercicesEvitesIds.length} à éviter`
+                        : tr(
+                            'Pour les habitués : cibler ou exclure un mouvement précis',
+                            'For experienced lifters: favor or exclude a specific exercise',
+                          )}
                     </p>
                   </div>
                   <ChevronDown
@@ -1020,7 +1145,7 @@ export function OnboardingQuestionnaireModal({
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-bold text-[#35D07F] flex items-center gap-1.5">
                             <Heart className="h-3.5 w-3.5" aria-hidden="true" />
-                            Exercices préférés ({profile.exercicesFavorisIds.length})
+                            {tr('Exercices préférés', 'Favorite exercises')} ({profile.exercicesFavorisIds.length})
                           </span>
                           <button
                             type="button"
@@ -1030,28 +1155,34 @@ export function OnboardingQuestionnaireModal({
                             }}
                             className="text-[11px] font-bold text-[#B794F6] hover:text-white"
                           >
-                            {pickerTarget === 'favoris' ? 'Fermer' : '+ Ajouter'}
+                            {pickerTarget === 'favoris'
+                              ? tr('Fermer', 'Close')
+                              : tr('+ Ajouter', '+ Add')}
                           </button>
                         </div>
                         {profile.exercicesFavorisIds.length === 0 ? (
                           <p className="text-[11px] text-[#A1A1AA]">
-                            Priorisés dans tes futurs programmes.
+                            {tr(
+                              'Priorisés dans tes futurs programmes.',
+                              'Prioritized in your future programs.',
+                            )}
                           </p>
                         ) : (
                           <div className="space-y-1 max-h-28 overflow-y-auto">
                             {profile.exercicesFavorisIds.map((id) => {
                               const ex = EXERCICES_BY_ID.get(id);
                               if (!ex) return null;
+                              const name = getLocalizedExerciseName(ex.id, lang) || ex.nom;
                               return (
                                 <div
                                   key={id}
                                   className="flex items-center justify-between gap-2 text-xs text-white bg-[#23232E] rounded-lg px-2.5 py-1.5"
                                 >
-                                  <span className="truncate">{ex.nom}</span>
+                                  <span className="truncate">{name}</span>
                                   <button
                                     type="button"
                                     onClick={() => toggleExercisePref(id, 'favoris')}
-                                    aria-label={`Retirer ${ex.nom}`}
+                                    aria-label={tr(`Retirer ${name}`, `Remove ${name}`)}
                                     className="text-[#A1A1AA] hover:text-[#EF4444]"
                                   >
                                     <X className="h-3.5 w-3.5" />
@@ -1067,7 +1198,7 @@ export function OnboardingQuestionnaireModal({
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-bold text-[#EF4444] flex items-center gap-1.5">
                             <Dumbbell className="h-3.5 w-3.5" aria-hidden="true" />
-                            Exercices à éviter ({profile.exercicesEvitesIds.length})
+                            {tr('Exercices à éviter', 'Exercises to avoid')} ({profile.exercicesEvitesIds.length})
                           </span>
                           <button
                             type="button"
@@ -1077,28 +1208,34 @@ export function OnboardingQuestionnaireModal({
                             }}
                             className="text-[11px] font-bold text-[#B794F6] hover:text-white"
                           >
-                            {pickerTarget === 'evites' ? 'Fermer' : '+ Ajouter'}
+                            {pickerTarget === 'evites'
+                              ? tr('Fermer', 'Close')
+                              : tr('+ Ajouter', '+ Add')}
                           </button>
                         </div>
                         {profile.exercicesEvitesIds.length === 0 ? (
                           <p className="text-[11px] text-[#A1A1AA]">
-                            Exclus automatiquement des propositions.
+                            {tr(
+                              'Exclus automatiquement des propositions.',
+                              'Automatically excluded from suggestions.',
+                            )}
                           </p>
                         ) : (
                           <div className="space-y-1 max-h-28 overflow-y-auto">
                             {profile.exercicesEvitesIds.map((id) => {
                               const ex = EXERCICES_BY_ID.get(id);
                               if (!ex) return null;
+                              const name = getLocalizedExerciseName(ex.id, lang) || ex.nom;
                               return (
                                 <div
                                   key={id}
                                   className="flex items-center justify-between gap-2 text-xs text-white bg-[#23232E] rounded-lg px-2.5 py-1.5"
                                 >
-                                  <span className="truncate">{ex.nom}</span>
+                                  <span className="truncate">{name}</span>
                                   <button
                                     type="button"
                                     onClick={() => toggleExercisePref(id, 'evites')}
-                                    aria-label={`Retirer ${ex.nom}`}
+                                    aria-label={tr(`Retirer ${name}`, `Remove ${name}`)}
                                     className="text-[#A1A1AA] hover:text-white"
                                   >
                                     <X className="h-3.5 w-3.5" />
@@ -1116,15 +1253,15 @@ export function OnboardingQuestionnaireModal({
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-bold text-white">
                             {pickerTarget === 'favoris'
-                              ? 'Choisir des exercices préférés'
-                              : 'Choisir des exercices à éviter'}
+                              ? tr('Choisir des exercices préférés', 'Choose favorite exercises')
+                              : tr('Choisir des exercices à éviter', 'Choose exercises to avoid')}
                           </span>
                           <button
                             type="button"
                             onClick={() => setPickerTarget(null)}
                             className="text-xs text-[#A1A1AA] hover:text-white"
                           >
-                            Terminer
+                            {tr('Terminer', 'Done')}
                           </button>
                         </div>
                         <div className="relative">
@@ -1133,7 +1270,10 @@ export function OnboardingQuestionnaireModal({
                             type="text"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            placeholder="Rechercher un exercice du catalogue..."
+                            placeholder={tr(
+                              'Rechercher un exercice du catalogue...',
+                              'Search an exercise in the catalog...',
+                            )}
                             className="w-full min-h-[40px] rounded-xl bg-[#23232E] pl-9 pr-3 text-xs text-white placeholder:text-white/35 focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]"
                           />
                         </div>
@@ -1152,10 +1292,11 @@ export function OnboardingQuestionnaireModal({
                               >
                                 <div className="min-w-0">
                                   <p className="text-xs font-semibold text-white truncate">
-                                    {ex.nom}
+                                    {getLocalizedExerciseName(ex.id, lang) || ex.nom}
                                   </p>
                                   <p className="text-[11px] text-[#A1A1AA] truncate">
-                                    {ex.categorie} · {ex.materiel}
+                                    {ex.categorie ? getLocalizedCategory(ex.categorie, lang) : ''} ·{' '}
+                                    {getLocalizedEquipment(ex.materiel, lang)}
                                   </p>
                                 </div>
                                 <span
@@ -1163,7 +1304,7 @@ export function OnboardingQuestionnaireModal({
                                     isChosen ? 'text-[#35D07F]' : 'text-[#B794F6]'
                                   }`}
                                 >
-                                  {isChosen ? 'Sélectionné' : 'Choisir'}
+                                  {isChosen ? tr('Sélectionné', 'Selected') : tr('Choisir', 'Select')}
                                 </span>
                               </button>
                             );
@@ -1187,7 +1328,7 @@ export function OnboardingQuestionnaireModal({
               className="min-h-[48px] px-4 rounded-2xl bg-[#23232E] hover:bg-[#2C2C3A] text-white text-xs font-bold flex items-center gap-1.5"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              Précédent
+              {tr('Précédent', 'Back')}
             </button>
           ) : (
             <div />
@@ -1199,7 +1340,7 @@ export function OnboardingQuestionnaireModal({
               onClick={() => setStep((s) => Math.min(TOTAL_STEPS, s + 1))}
               className="min-h-[48px] px-6 rounded-2xl bg-[#8B5CF6] hover:bg-[#7C3AED] text-white text-sm font-bold flex items-center gap-2 transition-colors"
             >
-              <span>Suivant</span>
+              <span>{tr('Suivant', 'Next')}</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
           ) : (
@@ -1210,7 +1351,7 @@ export function OnboardingQuestionnaireModal({
                   onClick={() => finalize(false)}
                   className="min-h-[48px] px-4 rounded-2xl bg-[#23232E] hover:bg-[#2C2C3A] text-white text-xs font-bold"
                 >
-                  Enregistrer
+                  {tr('Enregistrer', 'Save')}
                 </button>
               )}
               <button
@@ -1219,7 +1360,7 @@ export function OnboardingQuestionnaireModal({
                 className="min-h-[48px] px-5 rounded-2xl bg-[#8B5CF6] hover:bg-[#7C3AED] text-white text-xs sm:text-sm font-bold flex items-center gap-2 transition-colors"
               >
                 <Sparkles className="h-4 w-4" aria-hidden="true" />
-                Générer mes 3 programmes
+                {tr('Générer mes 3 programmes', 'Generate my 3 programs')}
               </button>
             </div>
           )}

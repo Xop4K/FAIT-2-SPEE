@@ -8,6 +8,14 @@ import {
   getValidatedCautionSet,
   NON_MEDICAL_SAFETY_DISCLAIMER,
 } from '../services/safetyFilter';
+import {
+  getLocalizedCategory,
+  getLocalizedEquipment,
+  getLocalizedExerciseName,
+  getLocalizedMuscle,
+  localizeServiceMessage,
+  useI18n,
+} from '../i18n';
 import type { ExerciceCatalogItem, Salle, UserProfile } from '../types/workout';
 import { ExerciseMedia } from './ExerciseMedia';
 import { MuscleTag } from './MuscleTag';
@@ -31,6 +39,7 @@ export function SimilarExerciseModal({
   onOpenFullCatalog,
   onClose,
 }: SimilarExerciseModalProps) {
+  const { lang, tr } = useI18n();
   const current = EXERCICES_BY_ID.get(exerciseId);
   const limitations = profile?.limitations ?? [];
   const validatedCautionIds = useMemo(() => getValidatedCautionSet(profile), [profile]);
@@ -73,7 +82,8 @@ export function SimilarExerciseModal({
 
   const primaryMuscles = current.muscles
     .filter((m) => m.role === 'principal')
-    .map((m) => m.muscle);
+    .map((m) => getLocalizedMuscle(m.muscle, lang));
+  const currentName = getLocalizedExerciseName(current, lang);
 
   return (
     <div
@@ -88,23 +98,24 @@ export function SimilarExerciseModal({
           <div className="min-w-0">
             <p className="text-[11px] font-bold tracking-wider uppercase text-[#B794F6] flex items-center gap-1.5">
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              Remplacer par un exercice similaire
+              {tr('Remplacer par un exercice similaire', 'Replace with a similar exercise')}
             </p>
             <h2
               id="similar-exercise-title"
               className="mt-1 text-lg sm:text-xl font-bold text-[#F5F5F7] truncate"
             >
-              {current.nom}
+              {currentName}
             </h2>
             <p className="mt-0.5 text-xs text-[#A1A1AA]">
-              {primaryMuscles.join(', ') || current.categorie} · {current.materiel}
-              {salle ? ` · Compatible « ${salle.nom} »` : ''}
+              {primaryMuscles.join(', ') || getLocalizedCategory(current.categorie ?? '', lang)} ·{' '}
+              {getLocalizedEquipment(current.materiel, lang)}
+              {salle ? ` · ${tr('Compatible', 'Compatible')} « ${salle.nom} »` : ''}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fermer"
+            aria-label={tr('Fermer', 'Close')}
             className="min-h-[44px] min-w-[44px] rounded-xl bg-[#23232E] text-[#A1A1AA] hover:text-white flex items-center justify-center shrink-0"
           >
             <X className="h-5 w-5" />
@@ -120,15 +131,15 @@ export function SimilarExerciseModal({
                 src={current.illustration}
                 fallbackSrc={current.fallbackIllustration ?? current.previewImage}
                 fallbackSources={current.illustrationFallbacks}
-                alt={current.nom}
+                alt={currentName}
                 heightClass="h-32"
               />
             </div>
             <div className="flex-1 min-w-0 space-y-2 w-full">
               <p className="text-[11px] font-bold uppercase tracking-wider text-[#A1A1AA]">
-                Exercice actuel
+                {tr('Exercice actuel', 'Current exercise')}
               </p>
-              <p className="text-sm font-bold text-white">{current.nom}</p>
+              <p className="text-sm font-bold text-white">{currentName}</p>
               <div className="flex flex-wrap gap-2">
                 {current.muscles.map((m) => (
                   <MuscleTag
@@ -148,7 +159,7 @@ export function SimilarExerciseModal({
                   }`}
                 >
                   <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>{currentSafety.summaryReason}</span>
+                  <span>{localizeServiceMessage(currentSafety.summaryReason, lang)}</span>
                 </p>
               )}
             </div>
@@ -161,20 +172,24 @@ export function SimilarExerciseModal({
                 <ShieldAlert className="h-5 w-5 text-[#F59E0B] shrink-0 mt-0.5" aria-hidden="true" />
                 <div className="space-y-1.5 min-w-0">
                   <p className="text-sm font-bold text-[#FDE68A]">
-                    Validation explicite requise : {pendingCaution.exercise.nom}
+                    {tr('Validation explicite requise', 'Explicit confirmation required')} :{' '}
+                    {getLocalizedExerciseName(pendingCaution.exercise, lang)}
                   </p>
                   <ul className="space-y-1 text-xs text-[#F5F5F7]/90 list-disc pl-4">
                     {pendingCaution.report.reasons.map((reason, i) => (
-                      <li key={i}>{reason}</li>
+                      <li key={i}>{localizeServiceMessage(reason, lang)}</li>
                     ))}
                   </ul>
                   {pendingCaution.report.cautionAdvices.length > 0 && (
                     <p className="text-xs text-[#FCD34D]">
-                      Conseil d’exécution : {pendingCaution.report.cautionAdvices.join(' ')}
+                      {tr('Conseil d’exécution', 'Execution tip')} :{' '}
+                      {pendingCaution.report.cautionAdvices
+                        .map((a) => localizeServiceMessage(a, lang))
+                        .join(' ')}
                     </p>
                   )}
                   <p className="text-[11px] text-[#A1A1AA] leading-relaxed">
-                    {NON_MEDICAL_SAFETY_DISCLAIMER}
+                    {localizeServiceMessage(NON_MEDICAL_SAFETY_DISCLAIMER, lang)}
                   </p>
                 </div>
               </div>
@@ -184,7 +199,7 @@ export function SimilarExerciseModal({
                   onClick={() => setPendingCaution(null)}
                   className="min-h-[38px] px-3.5 rounded-xl bg-[#23232E] text-xs font-semibold text-white"
                 >
-                  Annuler
+                  {tr('Annuler', 'Cancel')}
                 </button>
                 <button
                   type="button"
@@ -194,7 +209,7 @@ export function SimilarExerciseModal({
                   }}
                   className="min-h-[38px] px-4 rounded-xl bg-[#F59E0B] hover:bg-[#D97706] text-[#17171F] text-xs font-bold"
                 >
-                  Valider explicitement et remplacer
+                  {tr('Valider explicitement et remplacer', 'Confirm and replace')}
                 </button>
               </div>
             </div>
@@ -207,7 +222,10 @@ export function SimilarExerciseModal({
                 {limitations.length > 0 && (
                   <ShieldCheck className="h-3.5 w-3.5 text-[#35D07F]" aria-hidden="true" />
                 )}
-                Alternatives compatibles ({alternatives.length})
+                {tr(
+                  `Alternatives compatibles (${alternatives.length})`,
+                  `Compatible alternatives (${alternatives.length})`,
+                )}
               </p>
               {onOpenFullCatalog && (
                 <button
@@ -216,7 +234,7 @@ export function SimilarExerciseModal({
                   className="text-xs font-semibold text-[#B794F6] hover:text-white inline-flex items-center gap-1.5"
                 >
                   <Search className="h-3.5 w-3.5" aria-hidden="true" />
-                  Parcourir tout le catalogue
+                  {tr('Parcourir tout le catalogue', 'Browse full catalog')}
                 </button>
               )}
             </div>
@@ -225,8 +243,14 @@ export function SimilarExerciseModal({
               <div className="rounded-2xl bg-[#23232E] p-5 text-center space-y-3">
                 <p className="text-sm text-[#A1A1AA]">
                   {limitations.length > 0
-                    ? 'Aucune alternative strictement classée « Compatible » trouvée avec tes limitations et le matériel de ta salle.'
-                    : 'Aucune alternative similaire supplémentaire trouvée avec les filtres actuels de ta salle.'}
+                    ? tr(
+                        'Aucune alternative strictement classée « Compatible » trouvée avec tes limitations et le matériel de ta salle.',
+                        'No strictly "Compatible" alternative found with your limitations and gym equipment.',
+                      )
+                    : tr(
+                        'Aucune alternative similaire supplémentaire trouvée avec les filtres actuels de ta salle.',
+                        'No additional similar alternatives found for your current gym filters.',
+                      )}
                 </p>
                 {onOpenFullCatalog && (
                   <button
@@ -235,16 +259,17 @@ export function SimilarExerciseModal({
                     className="min-h-[42px] px-4 rounded-xl bg-[#8B5CF6] hover:bg-[#7C3AED] text-white text-xs font-bold inline-flex items-center gap-2"
                   >
                     <Search className="h-4 w-4" aria-hidden="true" />
-                    Chercher dans tout le catalogue
+                    {tr('Chercher dans tout le catalogue', 'Search full catalog')}
                   </button>
                 )}
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {alternatives.map((alt) => {
+                  const altName = getLocalizedExerciseName(alt, lang);
                   const altPrincipals = alt.muscles
                     .filter((m) => m.role === 'principal')
-                    .map((m) => m.muscle);
+                    .map((m) => getLocalizedMuscle(m.muscle, lang));
                   return (
                     <div
                       key={alt.id}
@@ -255,22 +280,23 @@ export function SimilarExerciseModal({
                           src={alt.illustration}
                           fallbackSrc={alt.fallbackIllustration ?? alt.previewImage}
                           fallbackSources={alt.illustrationFallbacks}
-                          alt={alt.nom}
+                          alt={altName}
                           heightClass="h-32"
                         />
                         <div className="space-y-1">
                           <div className="flex items-start justify-between gap-2">
                             <p className="text-sm font-bold text-[#F5F5F7] leading-snug">
-                              {alt.nom}
+                              {altName}
                             </p>
                             {limitations.length > 0 && (
                               <span className="text-[10px] font-bold uppercase text-[#35D07F] shrink-0">
-                                Compatible
+                                {tr('Compatible', 'Compatible')}
                               </span>
                             )}
                           </div>
                           <p className="text-xs text-[#A1A1AA]">
-                            {alt.materiel} · {altPrincipals.join(', ') || alt.categorie}
+                            {getLocalizedEquipment(alt.materiel, lang)} ·{' '}
+                            {altPrincipals.join(', ') || getLocalizedCategory(alt.categorie ?? '', lang)}
                           </p>
                         </div>
                       </div>
@@ -281,7 +307,7 @@ export function SimilarExerciseModal({
                         className="w-full min-h-[42px] rounded-xl bg-[#8B5CF6] hover:bg-[#7C3AED] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
                       >
                         <Check className="h-4 w-4" aria-hidden="true" />
-                        Choisir cet exercice
+                        {tr('Choisir cet exercice', 'Select this exercise')}
                       </button>
                     </div>
                   );
@@ -290,18 +316,22 @@ export function SimilarExerciseModal({
             )}
           </div>
 
-          {/* Caution alternatives (explicit validation required; incompatible are never shown) */}
+          {/* Caution alternatives */}
           {cautionAlternatives.length > 0 && (
             <div className="space-y-3 pt-2 border-t border-white/[0.06]">
               <p className="text-xs font-bold uppercase tracking-wider text-[#F59E0B] flex items-center gap-1.5">
                 <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-                Options avec prudence ({cautionAlternatives.length}) · validation requise
+                {tr(
+                  `Options avec prudence (${cautionAlternatives.length}) · validation requise`,
+                  `Caution options (${cautionAlternatives.length}) · confirmation required`,
+                )}
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {cautionAlternatives.map(({ exercise: alt, report }) => {
+                  const altName = getLocalizedExerciseName(alt, lang);
                   const altPrincipals = alt.muscles
                     .filter((m) => m.role === 'principal')
-                    .map((m) => m.muscle);
+                    .map((m) => getLocalizedMuscle(m.muscle, lang));
                   return (
                     <div
                       key={alt.id}
@@ -312,23 +342,24 @@ export function SimilarExerciseModal({
                           src={alt.illustration}
                           fallbackSrc={alt.fallbackIllustration ?? alt.previewImage}
                           fallbackSources={alt.illustrationFallbacks}
-                          alt={alt.nom}
+                          alt={altName}
                           heightClass="h-28"
                         />
                         <div className="space-y-1">
                           <div className="flex items-start justify-between gap-2">
                             <p className="text-sm font-bold text-[#F5F5F7] leading-snug">
-                              {alt.nom}
+                              {altName}
                             </p>
                             <span className="text-[10px] font-bold uppercase text-[#F59E0B] shrink-0">
-                              Prudence
+                              {tr('Prudence', 'Caution')}
                             </span>
                           </div>
                           <p className="text-xs text-[#A1A1AA]">
-                            {alt.materiel} · {altPrincipals.join(', ') || alt.categorie}
+                            {getLocalizedEquipment(alt.materiel, lang)} ·{' '}
+                            {altPrincipals.join(', ') || getLocalizedCategory(alt.categorie ?? '', lang)}
                           </p>
                           <p className="text-[11px] text-[#FCD34D]/90 leading-snug">
-                            {report.reasons[0] ?? report.summaryReason}
+                            {localizeServiceMessage(report.reasons[0] ?? report.summaryReason, lang)}
                           </p>
                         </div>
                       </div>
@@ -339,7 +370,7 @@ export function SimilarExerciseModal({
                         className="w-full min-h-[40px] rounded-xl bg-[#F59E0B]/15 hover:bg-[#F59E0B]/25 border border-[#F59E0B]/50 text-[#FDE68A] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
                       >
                         <ShieldAlert className="h-4 w-4" aria-hidden="true" />
-                        Examiner &amp; valider
+                        {tr('Examiner & valider', 'Review & confirm')}
                       </button>
                     </div>
                   );
@@ -350,7 +381,7 @@ export function SimilarExerciseModal({
 
           {limitations.length > 0 && (
             <p className="text-[11px] text-[#A1A1AA] leading-relaxed border-t border-white/[0.06] pt-3">
-              {NON_MEDICAL_SAFETY_DISCLAIMER}
+              {localizeServiceMessage(NON_MEDICAL_SAFETY_DISCLAIMER, lang)}
             </p>
           )}
         </div>
@@ -362,7 +393,7 @@ export function SimilarExerciseModal({
             onClick={onClose}
             className="min-h-[44px] px-4 rounded-xl bg-[#23232E] hover:bg-[#2C2C3A] text-white text-xs font-bold"
           >
-            Annuler
+            {tr('Annuler', 'Cancel')}
           </button>
           {onOpenFullCatalog && (
             <button
@@ -371,7 +402,7 @@ export function SimilarExerciseModal({
               className="min-h-[44px] px-4 rounded-xl border border-[#8B5CF6]/50 text-[#B794F6] hover:bg-[#8B5CF6]/10 text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <Search className="h-3.5 w-3.5" aria-hidden="true" />
-              Tout le catalogue
+              {tr('Tout le catalogue', 'Full catalog')}
             </button>
           )}
         </div>

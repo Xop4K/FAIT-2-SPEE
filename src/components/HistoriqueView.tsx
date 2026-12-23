@@ -1,11 +1,16 @@
 import { useMemo, useState } from 'react';
 import { ChevronRight, Dumbbell, History, Trash2, X } from 'lucide-react';
-import { computeSeanceVolume, formatReadableDate } from '../services/storage';
+import { computeSeanceVolume } from '../services/storage';
 import {
   analyzeWorkoutDurationCompletion,
   formatDurationMinutes,
 } from '../services/workoutAdapter';
 import type { Seance } from '../types/workout';
+import {
+  formatDateLocalized,
+  getLocalizedExerciseName,
+  useI18n,
+} from '../i18n';
 
 interface HistoriqueViewProps {
   seances: Seance[];
@@ -18,19 +23,22 @@ interface HistoriqueViewProps {
 
 type FilterMode = 'toutes' | 'terminee' | 'adaptee' | 'manquee' | 'prevue';
 
-function getStatusMeta(seance: Seance): { label: string; color: string; bg: string } {
+function getStatusMeta(
+  seance: Seance,
+  tr: (fr: string, en: string) => string,
+): { label: string; color: string; bg: string } {
   if (seance.abandonnee) {
-    return { label: 'Abandonnée', color: '#EF4444', bg: 'rgba(239, 68, 68, 0.15)' };
+    return { label: tr('Abandonnée', 'Abandoned'), color: '#EF4444', bg: 'rgba(239, 68, 68, 0.15)' };
   }
   switch (seance.statut) {
     case 'terminee':
-      return { label: 'Terminée', color: '#35D07F', bg: 'rgba(53, 208, 127, 0.15)' };
+      return { label: tr('Terminée', 'Completed'), color: '#35D07F', bg: 'rgba(53, 208, 127, 0.15)' };
     case 'manquee':
-      return { label: 'Manquée', color: '#EF4444', bg: 'rgba(239, 68, 68, 0.15)' };
+      return { label: tr('Manquée', 'Missed'), color: '#EF4444', bg: 'rgba(239, 68, 68, 0.15)' };
     case 'en_cours':
-      return { label: 'En cours', color: '#F59E0B', bg: 'rgba(245, 158, 11, 0.15)' };
+      return { label: tr('En cours', 'In progress'), color: '#F59E0B', bg: 'rgba(245, 158, 11, 0.15)' };
     case 'prevue':
-      return { label: 'Prévue', color: '#8B5CF6', bg: 'rgba(139, 92, 246, 0.15)' };
+      return { label: tr('Prévue', 'Planned'), color: '#8B5CF6', bg: 'rgba(139, 92, 246, 0.15)' };
   }
 }
 
@@ -42,6 +50,7 @@ export function HistoriqueView({
   onDeleteSeance,
   onResumeSeance,
 }: HistoriqueViewProps) {
+  const { lang, tr } = useI18n();
   const [filter, setFilter] = useState<FilterMode>('toutes');
   const [confirmDelete, setConfirmDelete] = useState<Seance | null>(null);
 
@@ -64,19 +73,24 @@ export function HistoriqueView({
   }, [seances, filter]);
 
   const filterButtons: Array<{ key: FilterMode; label: string }> = [
-    { key: 'toutes', label: 'Toutes' },
-    { key: 'terminee', label: 'Terminées' },
-    { key: 'adaptee', label: 'Adaptées' },
-    { key: 'manquee', label: 'Manquées' },
-    { key: 'prevue', label: 'Prévues' },
+    { key: 'toutes', label: tr('Toutes', 'All') },
+    { key: 'terminee', label: tr('Terminées', 'Completed') },
+    { key: 'adaptee', label: tr('Adaptées', 'Adapted') },
+    { key: 'manquee', label: tr('Manquées', 'Missed') },
+    { key: 'prevue', label: tr('Prévues', 'Planned') },
   ];
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-[26px] font-bold text-white leading-tight">MON HISTORIQUE</h1>
+        <h1 className="text-[26px] font-bold text-white leading-tight">
+          {tr('MON HISTORIQUE', 'MY HISTORY')}
+        </h1>
         <p className="mt-1.5 text-sm text-[#A1A1AA]">
-          Retrouve, consulte et gère toutes tes séances.
+          {tr(
+            'Retrouve, consulte et gère toutes tes séances.',
+            'Browse, review, and manage all your workouts.',
+          )}
         </p>
       </div>
 
@@ -104,15 +118,20 @@ export function HistoriqueView({
       {sortedAndFiltered.length === 0 ? (
         <div className="rounded-[24px] bg-[#17171F] border border-white/[0.08] py-14 px-6 text-center space-y-3">
           <History className="h-14 w-14 text-[#8B5CF6] mx-auto" aria-hidden="true" />
-          <p className="text-base font-bold text-white">Aucune séance dans cette catégorie</p>
+          <p className="text-base font-bold text-white">
+            {tr('Aucune séance dans cette catégorie', 'No workouts in this category')}
+          </p>
           <p className="text-sm text-[#A1A1AA]">
-            Tes séances planifiées, terminées ou abandonnées apparaîtront ici.
+            {tr(
+              'Tes séances planifiées, terminées ou abandonnées apparaîtront ici.',
+              'Your planned, completed, and abandoned workouts will appear here.',
+            )}
           </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
           {sortedAndFiltered.map((seance) => {
-            const meta = getStatusMeta(seance);
+            const meta = getStatusMeta(seance, tr);
             const doneCount = seance.exercices.filter((e) => e.statut === 'termine').length;
             const totalCount = seance.exercices.length;
             const volume = computeSeanceVolume(seance);
@@ -148,18 +167,24 @@ export function HistoriqueView({
                     </div>
 
                     <p className="mt-1 text-xs text-white/60 tabular-nums">
-                      {formatReadableDate(seance.date)}
+                      {formatDateLocalized(seance.date, lang)}
                       <span aria-hidden="true"> · </span>
                       <span className={seance.adaptation ? 'text-[#B794F6] font-semibold' : 'text-[#A1A1AA]'}>
                         {seance.adaptation
-                          ? `Adaptée (${seance.adaptation.tempsDisponibleMin} min)`
-                          : 'Complète'}
+                          ? tr(
+                              `Adaptée (${seance.adaptation.tempsDisponibleMin} min)`,
+                              `Adapted (${seance.adaptation.tempsDisponibleMin} min)`,
+                            )
+                          : tr('Complète', 'Full')}
                       </span>
                     </p>
 
                     <div className="mt-1.5 flex items-center gap-2 text-xs text-white/75 tabular-nums">
                       <span>
-                        {doneCount} / {totalCount} exercices terminés
+                        {tr(
+                          `${doneCount} / ${totalCount} exercices terminés`,
+                          `${doneCount} / ${totalCount} exercises completed`,
+                        )}
                       </span>
                       {volume > 0 && (
                         <>
@@ -176,7 +201,10 @@ export function HistoriqueView({
                 <button
                   type="button"
                   onClick={() => setConfirmDelete(seance)}
-                  aria-label={`Supprimer la séance ${seance.nomProgramme}`}
+                  aria-label={tr(
+                    `Supprimer la séance ${seance.nomProgramme}`,
+                    `Delete workout ${seance.nomProgramme}`,
+                  )}
                   className="min-h-[44px] min-w-[44px] rounded-xl bg-[#23232E] hover:bg-[#EF4444]/15 text-[#A1A1AA] hover:text-[#EF4444] flex items-center justify-center transition-colors shrink-0"
                 >
                   <Trash2 className="h-4 w-4" />
@@ -199,22 +227,25 @@ export function HistoriqueView({
               <div>
                 <h2 className="text-xl font-bold text-white">{inspectedSeance.nomProgramme}</h2>
                 <p className="text-xs text-[#A1A1AA] mt-1 tabular-nums">
-                  {formatReadableDate(inspectedSeance.date)} ·{' '}
-                  <span style={{ color: getStatusMeta(inspectedSeance).color }} className="font-bold">
-                    {getStatusMeta(inspectedSeance).label}
+                  {formatDateLocalized(inspectedSeance.date, lang)} ·{' '}
+                  <span style={{ color: getStatusMeta(inspectedSeance, tr).color }} className="font-bold">
+                    {getStatusMeta(inspectedSeance, tr).label}
                   </span>
                   {' · '}
                   <span className={inspectedSeance.adaptation ? 'text-[#B794F6] font-semibold' : ''}>
                     {inspectedSeance.adaptation
-                      ? `Séance adaptée (${inspectedSeance.adaptation.tempsDisponibleMin} min)`
-                      : 'Séance complète'}
+                      ? tr(
+                          `Séance adaptée (${inspectedSeance.adaptation.tempsDisponibleMin} min)`,
+                          `Adapted workout (${inspectedSeance.adaptation.tempsDisponibleMin} min)`,
+                        )
+                      : tr('Séance complète', 'Full workout')}
                   </span>
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => onInspectSeance(null)}
-                aria-label="Fermer"
+                aria-label={tr('Fermer', 'Close')}
                 className="min-h-[44px] min-w-[44px] rounded-xl bg-[#23232E] text-[#A1A1AA] hover:text-white flex items-center justify-center"
               >
                 <X className="h-5 w-5" />
@@ -223,13 +254,13 @@ export function HistoriqueView({
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               <div className="rounded-2xl bg-[#23232E] p-3.5">
-                <p className="text-xs text-[#A1A1AA]">Volume total</p>
+                <p className="text-xs text-[#A1A1AA]">{tr('Volume total', 'Total volume')}</p>
                 <p className="mt-1 text-xl font-bold text-[#8B5CF6] tabular-nums">
                   {computeSeanceVolume(inspectedSeance)} kg
                 </p>
               </div>
               <div className="rounded-2xl bg-[#23232E] p-3.5">
-                <p className="text-xs text-[#A1A1AA]">Exercices validés</p>
+                <p className="text-xs text-[#A1A1AA]">{tr('Exercices validés', 'Completed exercises')}</p>
                 <p className="mt-1 text-xl font-bold text-[#35D07F] tabular-nums">
                   {inspectedSeance.exercices.filter((e) => e.statut === 'termine').length} /{' '}
                   {inspectedSeance.exercices.length}
@@ -237,7 +268,7 @@ export function HistoriqueView({
               </div>
               {inspectedSeance.dureeSecondes !== undefined && (
                 <div className="rounded-2xl bg-[#23232E] p-3.5 col-span-2 sm:col-span-1">
-                  <p className="text-xs text-[#A1A1AA]">Durée réelle</p>
+                  <p className="text-xs text-[#A1A1AA]">{tr('Durée réelle', 'Actual duration')}</p>
                   <p className="mt-1 text-xl font-bold text-white tabular-nums">
                     {formatDurationMinutes(Math.max(1, Math.round(inspectedSeance.dureeSecondes / 60)))}
                   </p>
@@ -249,16 +280,17 @@ export function HistoriqueView({
               <div className="rounded-2xl bg-[#23232E] px-4 py-3 text-xs space-y-1 tabular-nums">
                 <p className="font-bold text-[#F59E0B]">
                   {inspectedDurationAnalysis.status === 'partielle'
-                    ? 'Séance partielle (non comparée à la durée totale prévue)'
-                    : 'Séance interrompue'}
+                    ? tr(
+                        'Séance partielle (non comparée à la durée totale prévue)',
+                        'Partial workout (not compared to full planned duration)',
+                      )
+                    : tr('Séance interrompue', 'Interrupted workout')}
                 </p>
                 <p className="text-[#F5F5F7]/85">
-                  Durée prévue : ~{formatDurationMinutes(inspectedDurationAnalysis.plannedDurationMin)} ·
-                  Travail effectué estimé : ~{formatDurationMinutes(inspectedDurationAnalysis.completedWorkEstimatedMin)} ·
-                  Reste estimé : ~{formatDurationMinutes(inspectedDurationAnalysis.remainingEstimatedMin)}
-                  {inspectedDurationAnalysis.actualDurationMin !== null
-                    ? ` · Réel : ${formatDurationMinutes(inspectedDurationAnalysis.actualDurationMin)}`
-                    : ''}
+                  {tr(
+                    `Durée prévue : ~${formatDurationMinutes(inspectedDurationAnalysis.plannedDurationMin)} · Travail effectué estimé : ~${formatDurationMinutes(inspectedDurationAnalysis.completedWorkEstimatedMin)} · Reste estimé : ~${formatDurationMinutes(inspectedDurationAnalysis.remainingEstimatedMin)}${inspectedDurationAnalysis.actualDurationMin !== null ? ` · Réel : ${formatDurationMinutes(inspectedDurationAnalysis.actualDurationMin)}` : ''}`,
+                    `Planned: ~${formatDurationMinutes(inspectedDurationAnalysis.plannedDurationMin)} · Est. completed work: ~${formatDurationMinutes(inspectedDurationAnalysis.completedWorkEstimatedMin)} · Est. remaining: ~${formatDurationMinutes(inspectedDurationAnalysis.remainingEstimatedMin)}${inspectedDurationAnalysis.actualDurationMin !== null ? ` · Actual: ${formatDurationMinutes(inspectedDurationAnalysis.actualDurationMin)}` : ''}`,
+                  )}
                 </p>
               </div>
             )}
@@ -279,7 +311,8 @@ export function HistoriqueView({
                     )}
                   {inspectedSeance.fatigueRessentie !== undefined && (
                     <span>
-                      Fatigue : <strong className="text-white">{inspectedSeance.fatigueRessentie}/5</strong>
+                      {tr('Fatigue :', 'Fatigue:')}{' '}
+                      <strong className="text-white">{inspectedSeance.fatigueRessentie}/5</strong>
                     </span>
                   )}
                 </p>
@@ -292,37 +325,42 @@ export function HistoriqueView({
             {inspectedSeance.adaptation && (
               <div className="rounded-2xl bg-[#23232E] p-4 space-y-1.5 text-xs">
                 <p className="font-bold text-[#B794F6]">
-                  Séance adaptée au temps disponible ({formatDurationMinutes(inspectedSeance.adaptation.tempsDisponibleMin)})
+                  {tr(
+                    `Séance adaptée au temps disponible (${formatDurationMinutes(inspectedSeance.adaptation.tempsDisponibleMin)})`,
+                    `Workout adapted to available time (${formatDurationMinutes(inspectedSeance.adaptation.tempsDisponibleMin)})`,
+                  )}
                 </p>
                 <p className="text-[#F5F5F7]/85 tabular-nums">
-                  Durée estimée : ~{formatDurationMinutes(inspectedSeance.adaptation.dureeEstimeeInitialeMin)} → ~
-                  {formatDurationMinutes(inspectedSeance.adaptation.dureeEstimeeAdapteeMin)}
-                  {inspectedSeance.adaptation.dureeMaterielMin
-                    ? ` (dont ~${formatDurationMinutes(inspectedSeance.adaptation.dureeMaterielMin)} matériel)`
-                    : ''}{' '}
-                  · Repos : {inspectedSeance.adaptation.dureeReposSec}s
-                  {inspectedSeance.adaptation.dureeReposSec !==
-                  inspectedSeance.adaptation.dureeReposInitialeSec
-                    ? ` (au lieu de ${inspectedSeance.adaptation.dureeReposInitialeSec}s)`
-                    : ''}
+                  {tr(
+                    `Durée estimée : ~${formatDurationMinutes(inspectedSeance.adaptation.dureeEstimeeInitialeMin)} → ~${formatDurationMinutes(inspectedSeance.adaptation.dureeEstimeeAdapteeMin)}${inspectedSeance.adaptation.dureeMaterielMin ? ` (dont ~${formatDurationMinutes(inspectedSeance.adaptation.dureeMaterielMin)} matériel)` : ''} · Repos : ${inspectedSeance.adaptation.dureeReposSec}s${inspectedSeance.adaptation.dureeReposSec !== inspectedSeance.adaptation.dureeReposInitialeSec ? ` (au lieu de ${inspectedSeance.adaptation.dureeReposInitialeSec}s)` : ''}`,
+                    `Est. duration: ~${formatDurationMinutes(inspectedSeance.adaptation.dureeEstimeeInitialeMin)} → ~${formatDurationMinutes(inspectedSeance.adaptation.dureeEstimeeAdapteeMin)}${inspectedSeance.adaptation.dureeMaterielMin ? ` (incl. ~${formatDurationMinutes(inspectedSeance.adaptation.dureeMaterielMin)} setup)` : ''} · Rest: ${inspectedSeance.adaptation.dureeReposSec}s${inspectedSeance.adaptation.dureeReposSec !== inspectedSeance.adaptation.dureeReposInitialeSec ? ` (vs ${inspectedSeance.adaptation.dureeReposInitialeSec}s)` : ''}`,
+                  )}
                 </p>
                 <p className="text-[#A1A1AA] tabular-nums">
-                  Exercices retenus : {inspectedSeance.exercices.length} /{' '}
-                  {inspectedSeance.adaptation.exercicesInitiauxCount}
+                  {tr(
+                    `Exercices retenus : ${inspectedSeance.exercices.length} / ${inspectedSeance.adaptation.exercicesInitiauxCount}`,
+                    `Exercises kept: ${inspectedSeance.exercices.length} / ${inspectedSeance.adaptation.exercicesInitiauxCount}`,
+                  )}
                 </p>
                 {inspectedSeance.adaptation.seriesReduites.length > 0 && (
                   <p className="text-[#A1A1AA]">
-                    Séries ajustées :{' '}
+                    {tr('Séries ajustées : ', 'Adjusted sets: ')}
                     <span className="text-[#F5F5F7]">
                       {inspectedSeance.adaptation.seriesReduites
-                        .map((sr) => `${sr.nom} (${sr.avant} → ${sr.apres})`)
+                        .map((sr) => {
+                          const match = inspectedSeance.exercices.find((ex) => ex.nom === sr.nom);
+                          const label = match
+                            ? getLocalizedExerciseName(match.exerciceId, lang) || sr.nom
+                            : sr.nom;
+                          return `${label} (${sr.avant} → ${sr.apres})`;
+                        })
                         .join(', ')}
                     </span>
                   </p>
                 )}
                 {inspectedSeance.adaptation.exercicesSupprimes.length > 0 && (
                   <p className="text-[#A1A1AA]">
-                    Exercices retirés :{' '}
+                    {tr('Exercices retirés : ', 'Removed exercises: ')}
                     <span className="text-[#F5F5F7]/80">
                       {inspectedSeance.adaptation.exercicesSupprimes.join(' · ')}
                     </span>
@@ -334,15 +372,16 @@ export function HistoriqueView({
             <div className="space-y-3">
               {inspectedSeance.exercices.map((ex) => {
                 const validatedSets = ex.series.filter((s) => s.statut === 'validee');
+                const exDisplayName = getLocalizedExerciseName(ex.exerciceId, lang) || ex.nom;
                 return (
                   <div
                     key={ex.id}
                     className="rounded-2xl bg-[#23232E] p-4 space-y-2"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-sm font-bold text-white">{ex.nom}</p>
+                      <p className="text-sm font-bold text-white">{exDisplayName}</p>
                       <span className="text-xs text-[#A1A1AA] tabular-nums">
-                        {validatedSets.length}/{ex.series.length} séries
+                        {validatedSets.length}/{ex.series.length} {tr('séries', 'sets')}
                       </span>
                     </div>
 
@@ -353,12 +392,14 @@ export function HistoriqueView({
                             key={sr.id}
                             className="rounded-lg bg-[#17171F] px-2.5 py-1 text-xs font-medium text-[#F5F5F7] tabular-nums"
                           >
-                            S{sr.numero} : {sr.charge ?? 0} kg × {sr.repetitions ?? 0}
+                            {tr('S', 'S')}{sr.numero} : {sr.charge ?? 0} kg × {sr.repetitions ?? 0}
                           </span>
                         ))}
                       </div>
                     ) : (
-                      <p className="text-xs text-[#A1A1AA]">Aucune série validée</p>
+                      <p className="text-xs text-[#A1A1AA]">
+                        {tr('Aucune série validée', 'No completed sets')}
+                      </p>
                     )}
                   </div>
                 );
@@ -376,7 +417,7 @@ export function HistoriqueView({
                   }}
                   className="flex-1 min-h-[48px] rounded-2xl bg-[#8B5CF6] text-white text-sm font-bold"
                 >
-                  Reprendre la séance
+                  {tr('Reprendre la séance', 'Resume workout')}
                 </button>
               )}
               <button
@@ -384,7 +425,7 @@ export function HistoriqueView({
                 onClick={() => onInspectSeance(null)}
                 className="flex-1 min-h-[48px] rounded-2xl bg-[#23232E] text-white text-sm font-semibold"
               >
-                Fermer
+                {tr('Fermer', 'Close')}
               </button>
             </div>
           </div>
@@ -399,9 +440,14 @@ export function HistoriqueView({
           aria-modal="true"
         >
           <div className="w-full max-w-md rounded-3xl bg-[#17171F] border border-white/[0.08] p-6 space-y-4">
-            <h3 className="text-lg font-bold text-white">Supprimer cette séance ?</h3>
+            <h3 className="text-lg font-bold text-white">
+              {tr('Supprimer cette séance ?', 'Delete this workout?')}
+            </h3>
             <p className="text-sm text-[#A1A1AA]">
-              La séance « {confirmDelete.nomProgramme} » du {formatReadableDate(confirmDelete.date)} et toutes ses séries seront définitivement supprimées.
+              {tr(
+                `La séance « ${confirmDelete.nomProgramme} » du ${formatDateLocalized(confirmDelete.date, lang)} et toutes ses séries seront définitivement supprimées.`,
+                `The workout "${confirmDelete.nomProgramme}" from ${formatDateLocalized(confirmDelete.date, lang)} and all its sets will be permanently deleted.`,
+              )}
             </p>
             <div className="flex gap-3 pt-1">
               <button
@@ -409,7 +455,7 @@ export function HistoriqueView({
                 onClick={() => setConfirmDelete(null)}
                 className="flex-1 min-h-[46px] rounded-xl bg-[#23232E] text-white text-xs font-bold"
               >
-                Annuler
+                {tr('Annuler', 'Cancel')}
               </button>
               <button
                 type="button"
@@ -420,7 +466,7 @@ export function HistoriqueView({
                 }}
                 className="flex-1 min-h-[46px] rounded-xl bg-[#EF4444] text-white text-xs font-bold"
               >
-                Supprimer
+                {tr('Supprimer', 'Delete')}
               </button>
             </div>
           </div>

@@ -24,6 +24,16 @@ import {
   NON_MEDICAL_SAFETY_DISCLAIMER,
 } from '../services/safetyFilter';
 import type { ExerciceCatalogItem, Programme, Salle, UserProfile } from '../types/workout';
+import {
+  getLocalizedCategory,
+  getLocalizedEquipment,
+  getLocalizedExerciseInstructions,
+  getLocalizedExerciseName,
+  getLocalizedMuscle,
+  localizeServiceMessage,
+  matchesExerciseSearch,
+  useI18n,
+} from '../i18n';
 import { ExerciseMedia } from './ExerciseMedia';
 import { MuscleTag } from './MuscleTag';
 
@@ -50,6 +60,7 @@ export function CatalogueView({
   onOpenSalles,
   onAddExerciseToProgramme,
 }: CatalogueViewProps) {
+  const { lang, tr } = useI18n();
   const [query, setQuery] = useState('');
   const [selectedMuscle, setSelectedMuscle] = useState<string>('Tous');
   const [activeSalleId, setActiveSalleId] = useState<number | null>(null);
@@ -81,12 +92,10 @@ export function CatalogueView({
         return false;
       }
       if (!q) return true;
-      const haystack = normalizeSearchText(
-        `${ex.nom} ${ex.materiel} ${ex.categorie ?? ''} ${ex.muscles.map((m) => m.muscle).join(' ')} ${(ex.instructionsFr ?? []).join(' ')}`,
-      );
-      return haystack.includes(q);
+      return matchesExerciseSearch(ex, query, lang);
     });
 
+    const locale = lang === 'en' ? 'en' : 'fr';
     return matches.sort((a, b) => {
       if (selectedMuscle !== 'Tous') {
         const aPrimary = a.muscles.some(
@@ -100,9 +109,13 @@ export function CatalogueView({
       const aNonStd = isNonStandardCatalogExercise(a);
       const bNonStd = isNonStandardCatalogExercise(b);
       if (aNonStd !== bNonStd) return aNonStd ? 1 : -1;
-      return a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' });
+      return getLocalizedExerciseName(a, lang).localeCompare(
+        getLocalizedExerciseName(b, lang),
+        locale,
+        { sensitivity: 'base' },
+      );
     });
-  }, [query, selectedMuscle, activeSalle]);
+  }, [query, selectedMuscle, activeSalle, lang]);
 
   const visibleItems = filtered.slice(0, visibleCount);
   const hasFilters =
@@ -121,10 +134,13 @@ export function CatalogueView({
     <div className="space-y-6">
       <div>
         <h1 className="text-[28px] font-bold text-[#F5F5F7] leading-tight">
-          CATALOGUE D'EXERCICES
+          {tr("CATALOGUE D'EXERCICES", 'EXERCISE CATALOG')}
         </h1>
         <p className="mt-1.5 text-sm text-[#A1A1AA] tabular-nums">
-          {EXERCICES_CATALOG.length} exercices avec démonstrations animées et conseils en français.
+          {tr(
+            `${EXERCICES_CATALOG.length} exercices avec démonstrations animées et conseils en français.`,
+            `${EXERCICES_CATALOG.length} exercises with animated demos and step-by-step instructions.`,
+          )}
         </p>
       </div>
 
@@ -143,7 +159,10 @@ export function CatalogueView({
                 setQuery(e.target.value);
                 setVisibleCount(PAGE_SIZE);
               }}
-              placeholder="Rechercher un exercice, un muscle, un mouvement..."
+              placeholder={tr(
+                'Rechercher un exercice, un muscle, un mouvement...',
+                'Search an exercise, muscle, or movement...',
+              )}
               className="w-full min-h-[46px] rounded-xl bg-[#23232E] pl-10 pr-4 text-sm text-white placeholder:text-white/40 focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]"
             />
           </div>
@@ -156,7 +175,7 @@ export function CatalogueView({
                 className="min-h-[46px] px-4 rounded-xl bg-[#23232E] hover:bg-[#2C2C3A] text-sm font-semibold text-[#B794F6] flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0"
               >
                 <Building2 className="h-4 w-4" aria-hidden="true" />
-                Configurer ma salle
+                {tr('Configurer ma salle', 'Set up my gym')}
               </button>
             )
           ) : salles.length === 1 ? (
@@ -176,14 +195,14 @@ export function CatalogueView({
               }`}
             >
               <Building2 className="h-4 w-4 text-[#B794F6]" aria-hidden="true" />
-              <span>Ma salle : {salles[0].nom}</span>
+              <span>{tr(`Ma salle : ${salles[0].nom}`, `My gym: ${salles[0].nom}`)}</span>
               {activeSalle?.id === salles[0].id && (
                 <Check className="h-4 w-4 text-[#B794F6]" aria-hidden="true" />
               )}
             </button>
           ) : (
             <select
-              aria-label="Filtrer par salle"
+              aria-label={tr('Filtrer par salle', 'Filter by gym')}
               value={activeSalle?.id ?? ''}
               onChange={(e) => {
                 const val = e.target.value;
@@ -196,10 +215,10 @@ export function CatalogueView({
                   : 'bg-[#23232E] border-transparent text-[#F5F5F7]'
               }`}
             >
-              <option value="">Toutes les salles (tout voir)</option>
+              <option value="">{tr('Toutes les salles (tout voir)', 'All gyms (show all)')}</option>
               {salles.map((s) => (
                 <option key={s.id} value={s.id}>
-                  Ma salle : {s.nom}
+                  {tr(`Ma salle : ${s.nom}`, `My gym: ${s.nom}`)}
                 </option>
               ))}
             </select>
@@ -209,7 +228,7 @@ export function CatalogueView({
         {/* Muscle Filter Strip */}
         <div className="space-y-1.5">
           <p className="text-[11px] font-bold uppercase tracking-wider text-[#A1A1AA]">
-            Muscle ciblé
+            {tr('Muscle ciblé', 'Target muscle')}
           </p>
           <div className="flex items-center gap-2 overflow-x-auto pb-3.5 scrollbar-x-subtle">
             <button
@@ -224,7 +243,7 @@ export function CatalogueView({
                   : 'bg-[#23232E] text-[#A1A1AA] hover:text-white'
               }`}
             >
-              Tous les muscles
+              {tr('Tous les muscles', 'All muscles')}
             </button>
             {CATALOG_MUSCLES.map((muscle) => {
               const active = selectedMuscle === muscle;
@@ -257,7 +276,7 @@ export function CatalogueView({
                       />
                     </span>
                   )}
-                  <span>{muscle}</span>
+                  <span>{getLocalizedMuscle(muscle, lang)}</span>
                 </button>
               );
             })}
@@ -268,9 +287,14 @@ export function CatalogueView({
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#A1A1AA] pt-1">
           <p className="tabular-nums">
             {[
-              `${filtered.length} exercice${filtered.length > 1 ? 's' : ''}`,
-              selectedMuscle !== 'Tous' ? selectedMuscle : null,
-              activeSalle ? `Salle active : ${activeSalle.nom}` : null,
+              tr(
+                `${filtered.length} exercice${filtered.length > 1 ? 's' : ''}`,
+                `${filtered.length} exercise${filtered.length !== 1 ? 's' : ''}`,
+              ),
+              selectedMuscle !== 'Tous' ? getLocalizedMuscle(selectedMuscle, lang) : null,
+              activeSalle
+                ? tr(`Salle active : ${activeSalle.nom}`, `Active gym: ${activeSalle.nom}`)
+                : null,
             ]
               .filter(Boolean)
               .join(' · ')}
@@ -283,7 +307,7 @@ export function CatalogueView({
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#B794F6] hover:text-white transition-colors min-h-[36px] px-2"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              Réinitialiser
+              {tr('Réinitialiser', 'Reset')}
             </button>
           )}
         </div>
@@ -292,24 +316,33 @@ export function CatalogueView({
       {/* Results Grid */}
       {visibleItems.length === 0 ? (
         <div className="rounded-[24px] bg-[#17171F] border border-white/[0.08] p-10 text-center space-y-3">
-          <p className="text-base font-bold text-[#F5F5F7]">Aucun exercice trouvé</p>
+          <p className="text-base font-bold text-[#F5F5F7]">
+            {tr('Aucun exercice trouvé', 'No exercises found')}
+          </p>
           <p className="text-sm text-[#A1A1AA]">
             {activeSalle
-              ? `Aucun exercice compatible dans "${activeSalle.nom}" avec ces critères.`
-              : 'Essaie un autre mot-clé ou réinitialise les filtres actifs.'}
+              ? tr(
+                  `Aucun exercice compatible dans "${activeSalle.nom}" avec ces critères.`,
+                  `No compatible exercise in "${activeSalle.nom}" matches these filters.`,
+                )
+              : tr(
+                  'Essaie un autre mot-clé ou réinitialise les filtres actifs.',
+                  'Try another keyword or reset the active filters.',
+                )}
           </p>
           <button
             type="button"
             onClick={resetFilters}
             className="min-h-[44px] px-4 rounded-xl bg-[#8B5CF6] hover:bg-[#7C3AED] text-white text-sm font-semibold"
           >
-            Afficher tout le catalogue
+            {tr('Afficher tout le catalogue', 'Show full catalog')}
           </button>
         </div>
       ) : (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {visibleItems.map((ex) => {
+              const displayName = getLocalizedExerciseName(ex, lang);
               const primaryMuscle =
                 ex.muscles.find((m) => m.role === 'principal')?.muscle ??
                 ex.muscles[0]?.muscle ??
@@ -329,14 +362,14 @@ export function CatalogueView({
                     src={ex.previewImage ?? ex.illustration}
                     fallbackSrc={ex.fallbackPreviewImage ?? ex.fallbackIllustration}
                     fallbackSources={ex.previewFallbacks}
-                    alt={ex.nom}
+                    alt={displayName}
                     heightClass="h-44"
                   />
 
                   <div className="space-y-1 min-w-0">
                     <div className="flex items-start justify-between gap-2">
                       <h2 className="text-base font-bold text-[#F5F5F7] group-hover:text-[#B794F6] transition-colors line-clamp-2">
-                        {ex.nom}
+                        {displayName}
                       </h2>
                       {safety && (
                         <span
@@ -349,15 +382,20 @@ export function CatalogueView({
                           }`}
                         >
                           {safety.verdict === 'incompatible'
-                            ? 'Incompatible'
+                            ? tr('Incompatible', 'Incompatible')
                             : safety.verdict === 'prudence'
-                              ? 'Prudence'
-                              : 'Compatible'}
+                              ? tr('Prudence', 'Caution')
+                              : tr('Compatible', 'Compatible')}
                         </span>
                       )}
                     </div>
                     <p className="text-xs text-[#A1A1AA] truncate">
-                      {[primaryMuscle, ex.materiel].filter(Boolean).join(' · ')}
+                      {[
+                        primaryMuscle ? getLocalizedMuscle(primaryMuscle, lang) : '',
+                        ex.materiel ? getLocalizedEquipment(ex.materiel, lang) : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
                     </p>
                   </div>
                 </button>
@@ -372,8 +410,10 @@ export function CatalogueView({
                 onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
                 className="min-h-[48px] px-6 rounded-2xl bg-[#23232E] hover:bg-[#2C2C3A] text-sm font-bold text-[#B794F6] transition-colors tabular-nums"
               >
-                Afficher {Math.min(PAGE_SIZE, filtered.length - visibleCount)} exercices de plus (
-                {filtered.length - visibleCount} restants)
+                {tr(
+                  `Afficher ${Math.min(PAGE_SIZE, filtered.length - visibleCount)} exercices de plus (${filtered.length - visibleCount} restants)`,
+                  `Show ${Math.min(PAGE_SIZE, filtered.length - visibleCount)} more exercises (${filtered.length - visibleCount} remaining)`,
+                )}
               </button>
             </div>
           )}
@@ -412,6 +452,12 @@ function ExerciseDetailModal({
     repetitionsMax: number,
   ) => void;
 }) {
+  const { lang, tr } = useI18n();
+  const displayName = getLocalizedExerciseName(exercice, lang);
+  const localizedInstructions = useMemo(
+    () => getLocalizedExerciseInstructions(exercice, lang),
+    [exercice, lang],
+  );
   const [targetProgrammeId, setTargetProgrammeId] = useState<number>(
     programmes[0]?.id ?? 0,
   );
@@ -461,20 +507,25 @@ function ExerciseDetailModal({
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label={exercice.nom}
+      aria-label={displayName}
     >
       <div className="w-full sm:max-w-2xl max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#17171F] border border-white/[0.08] p-6 space-y-5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="text-xl font-bold text-[#F5F5F7]">{exercice.nom}</h2>
+            <h2 className="text-xl font-bold text-[#F5F5F7]">{displayName}</h2>
             <p className="text-xs text-[#A1A1AA] mt-1">
-              {[exercice.categorie, exercice.materiel].filter(Boolean).join(' · ')}
+              {[
+                exercice.categorie ? getLocalizedCategory(exercice.categorie, lang) : '',
+                exercice.materiel ? getLocalizedEquipment(exercice.materiel, lang) : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fermer la fiche"
+            aria-label={tr('Fermer la fiche', 'Close details')}
             className="min-h-[44px] min-w-[44px] rounded-xl bg-[#23232E] flex items-center justify-center text-[#A1A1AA] hover:text-white shrink-0"
           >
             <X className="h-5 w-5" />
@@ -486,13 +537,15 @@ function ExerciseDetailModal({
           src={exercice.illustration}
           fallbackSrc={exercice.fallbackIllustration ?? exercice.previewImage}
           fallbackSources={exercice.illustrationFallbacks}
-          alt={exercice.nom}
+          alt={displayName}
           heightClass="h-64 sm:h-72"
         />
 
         {/* Muscles */}
         <div className="space-y-2">
-          <p className="text-xs font-semibold text-[#A1A1AA]">Muscles sollicités</p>
+          <p className="text-xs font-semibold text-[#A1A1AA]">
+            {tr('Muscles sollicités', 'Target muscles')}
+          </p>
           <div className="flex flex-wrap gap-2.5">
             {exercice.muscles.map((m) => (
               <MuscleTag
@@ -523,33 +576,44 @@ function ExerciseDetailModal({
               <div className="space-y-1.5 min-w-0">
                 <p className="font-bold">
                   {isIncompatible
-                    ? 'Incompatible avec tes limitations physiques déclarées'
-                    : 'Prudence requise · validation explicite nécessaire'}
+                    ? tr(
+                        'Incompatible avec tes limitations physiques déclarées',
+                        'Incompatible with your declared physical limitations',
+                      )
+                    : tr(
+                        'Prudence requise · validation explicite nécessaire',
+                        'Caution advised · explicit confirmation required',
+                      )}
                 </p>
                 <ul className="list-disc pl-4 space-y-0.5 opacity-95">
                   {safetyReport.reasons.map((r, i) => (
-                    <li key={i}>{r}</li>
+                    <li key={i}>{localizeServiceMessage(r, lang)}</li>
                   ))}
                 </ul>
                 {safetyReport.cautionAdvices.length > 0 && (
                   <p className="text-[#FCD34D]">
-                    {safetyReport.cautionAdvices.join(' ')}
+                    {safetyReport.cautionAdvices.map((a) => localizeServiceMessage(a, lang)).join(' ')}
                   </p>
                 )}
                 <p className="text-[11px] opacity-80 leading-relaxed">
-                  {NON_MEDICAL_SAFETY_DISCLAIMER}
+                  {tr(
+                    NON_MEDICAL_SAFETY_DISCLAIMER,
+                    'Guidance only, not medical advice. Stop immediately if you feel pain and consult a qualified professional if needed.',
+                  )}
                 </p>
               </div>
             </div>
           </div>
         )}
 
-        {/* French Instructions */}
-        {exercice.instructionsFr && exercice.instructionsFr.length > 0 && (
+        {/* Localized Instructions */}
+        {localizedInstructions.length > 0 && (
           <div className="space-y-2.5 pt-2 border-t border-white/[0.08]">
-            <h3 className="text-sm font-bold text-[#F5F5F7]">Instructions d'exécution</h3>
+            <h3 className="text-sm font-bold text-[#F5F5F7]">
+              {tr("Instructions d'exécution", 'Execution instructions')}
+            </h3>
             <ol className="space-y-2 text-sm text-[#F5F5F7]/90 leading-relaxed">
-              {exercice.instructionsFr.map((step, index) => (
+              {localizedInstructions.map((step, index) => (
                 <li key={index} className="flex gap-3">
                   <span className="font-mono-nums text-xs font-bold text-[#B794F6] pt-1 shrink-0">
                     {String(index + 1).padStart(2, '0')}.
@@ -564,12 +628,14 @@ function ExerciseDetailModal({
         {/* Add to a Programme */}
         {programmes.length > 0 && (
           <div className="space-y-3 pt-4 border-t border-white/[0.08]">
-            <h3 className="text-sm font-bold text-[#F5F5F7]">Ajouter à un programme</h3>
+            <h3 className="text-sm font-bold text-[#F5F5F7]">
+              {tr('Ajouter à un programme', 'Add to a program')}
+            </h3>
 
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
               <div className="sm:col-span-2">
                 <label htmlFor="target-prog" className="text-[11px] text-[#A1A1AA]">
-                  Programme
+                  {tr('Programme', 'Program')}
                 </label>
                 <select
                   id="target-prog"
@@ -590,7 +656,7 @@ function ExerciseDetailModal({
 
               <div>
                 <label htmlFor="cat-series" className="text-[11px] text-[#A1A1AA]">
-                  Séries
+                  {tr('Séries', 'Sets')}
                 </label>
                 <input
                   id="cat-series"
@@ -653,7 +719,10 @@ function ExerciseDetailModal({
                     className="mt-0.5 h-4 w-4 accent-[#F59E0B] shrink-0"
                   />
                   <span>
-                    Je confirme avoir lu l’avertissement de prudence et je valide explicitement l’ajout de cet exercice.
+                    {tr(
+                      'Je confirme avoir lu l’avertissement de prudence et je valide explicitement l’ajout de cet exercice.',
+                      'I confirm I have read the caution notice and explicitly approve adding this exercise.',
+                    )}
                   </span>
                 </label>
               )}
@@ -673,27 +742,30 @@ function ExerciseDetailModal({
               {addedToId === targetProgrammeId ? (
                 <>
                   <Check className="h-4 w-4" aria-hidden="true" />
-                  Ajouté à {selectedProgramme?.nom}
+                  {tr(`Ajouté à ${selectedProgramme?.nom}`, `Added to ${selectedProgramme?.nom}`)}
                 </>
               ) : alreadyInProgramme ? (
                 <>
                   <Check className="h-4 w-4" aria-hidden="true" />
-                  Déjà présent dans {selectedProgramme?.nom}
+                  {tr(
+                    `Déjà présent dans ${selectedProgramme?.nom}`,
+                    `Already in ${selectedProgramme?.nom}`,
+                  )}
                 </>
               ) : isIncompatible ? (
                 <>
                   <ShieldAlert className="h-4 w-4" aria-hidden="true" />
-                  Incompatible avec tes limitations
+                  {tr('Incompatible avec tes limitations', 'Incompatible with your limitations')}
                 </>
               ) : needsExplicitCautionConfirm ? (
                 <>
                   <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-                  Validation explicite requise ci-dessus
+                  {tr('Validation explicite requise ci-dessus', 'Explicit confirmation required above')}
                 </>
               ) : (
                 <>
                   <Plus className="h-4 w-4" aria-hidden="true" />
-                  Ajouter au programme
+                  {tr('Ajouter au programme', 'Add to program')}
                 </>
               )}
             </button>

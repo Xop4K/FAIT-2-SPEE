@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Dumbbell } from 'lucide-react';
 import { getMuscleIconPath } from '../data/catalog';
+import { getLocalizedMuscle, getLocalizedRole, useI18n } from '../i18n';
 
 export type MuscleTagSize = 'sm' | 'md' | 'lg';
 
@@ -23,6 +24,7 @@ const FALLBACK_ICON_CLASSES: Record<MuscleTagSize, string> = {
 };
 
 export function MuscleTag({ muscle, role, size = 'sm' }: MuscleTagProps) {
+  const { lang } = useI18n();
   const [imgError, setImgError] = useState(false);
   const iconPath = getMuscleIconPath(muscle);
   const isPrimary = role === 'principal';
@@ -67,15 +69,17 @@ export function MuscleTag({ muscle, role, size = 'sm' }: MuscleTagProps) {
         </span>
       )}
       <span className="flex flex-col leading-tight">
-        <span className="whitespace-nowrap font-semibold">{muscle}</span>
+        <span className="whitespace-nowrap font-semibold">
+          {getLocalizedMuscle(muscle, lang)}
+        </span>
         {isPrimary && (
           <span className="text-[10px] font-semibold uppercase tracking-wide text-[#C4B5FD] mt-0.5">
-            Principal
+            {getLocalizedRole('principal', lang)}
           </span>
         )}
         {isSecondary && (
           <span className="text-[10px] font-medium uppercase tracking-wide text-[#A1A1AA] mt-0.5">
-            Secondaire
+            {getLocalizedRole('secondaire', lang)}
           </span>
         )}
       </span>

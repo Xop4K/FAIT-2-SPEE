@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, TrendingUp } from 'lucide-react';
+import { EXERCICES_CATALOG } from '../data/catalog';
 import {
   extractDateKey,
-  formatReadableDate,
   getEvolutionExercice,
   getEvolutionProgramme,
   getExercicesAvecPerformances,
@@ -15,6 +15,11 @@ import type {
   WorkoutDatabase,
 } from '../types/workout';
 import { computeWeeklyAnalysis } from '../services/adaptationEngine';
+import {
+  formatDateLocalized,
+  getLocalizedExerciseName,
+  useI18n,
+} from '../i18n';
 import {
   ExerciseSeriesChart,
   type ExerciseChartMode,
@@ -61,6 +66,21 @@ export function ProgressionView({
   onAcceptProposal,
   onRejectProposal,
 }: ProgressionViewProps) {
+  const { lang, tr } = useI18n();
+  const bwLabel = tr('PDC', 'BW');
+  const repsUnit = tr('rép.', 'reps');
+  const exerciseIdByCanonicalName = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const ex of EXERCICES_CATALOG) {
+      map.set(ex.nom, ex.id);
+    }
+    return map;
+  }, []);
+  const displayExerciseName = (canonicalName: string) => {
+    const id = exerciseIdByCanonicalName.get(canonicalName);
+    if (id === undefined) return canonicalName;
+    return getLocalizedExerciseName(id, lang) || canonicalName;
+  };
   const practicedExercises = useMemo(() => getExercicesAvecPerformances(db), [db]);
   const allExerciseNames = practicedExercises;
   const weeklySummary = useMemo(() => computeWeeklyAnalysis(db), [db]);
@@ -110,15 +130,15 @@ export function ProgressionView({
     () =>
       filteredExerciseEvolution.map((pt) => ({
         label: formatShortDate(pt.date),
-        fullDate: formatReadableDate(pt.date),
+        fullDate: formatDateLocalized(pt.date, lang),
         series: pt.series,
       })),
-    [filteredExerciseEvolution],
+    [filteredExerciseEvolution, lang],
   );
 
   const programmeChartPoints = filteredProgrammeEvolution.map((pt) => ({
     label: formatShortDate(pt.date),
-    fullDate: formatReadableDate(pt.date),
+    fullDate: formatDateLocalized(pt.date, lang),
     value: programmeMetric === 'volume' ? pt.volume : pt.repetitionsTotales,
     detail: `${pt.exercicesCompletes}/${pt.exercicesTotal} ex.`,
   }));
@@ -127,10 +147,10 @@ export function ProgressionView({
     <div className="space-y-6">
       <div>
         <h1 className="text-[26px] font-bold tracking-wide text-[#F5F5F7] leading-tight">
-          MA PROGRESSION
+          {tr('MA PROGRESSION', 'MY PROGRESS')}
         </h1>
         <p className="mt-1.5 text-sm text-[#A1A1AA]">
-          Visualise tes efforts et ton évolution.
+          {tr('Visualise tes efforts et ton évolution.', 'Visualize your effort and progress.')}
         </p>
       </div>
 
@@ -149,8 +169,12 @@ export function ProgressionView({
         {/* Exercise evolution */}
         <div className="lg:col-span-7 space-y-3.5">
           <div>
-            <h2 className="text-base font-bold text-[#F5F5F7]">ÉVOLUTION PAR EXERCICE</h2>
-            <p className="text-xs text-[#A1A1AA] mt-1">Suis tes charges et tes répétitions.</p>
+            <h2 className="text-base font-bold text-[#F5F5F7]">
+              {tr('ÉVOLUTION PAR EXERCICE', 'EXERCISE PROGRESS')}
+            </h2>
+            <p className="text-xs text-[#A1A1AA] mt-1">
+              {tr('Suis tes charges et tes répétitions.', 'Track your weights and reps.')}
+            </p>
           </div>
 
           <div className="rounded-[20px] bg-[#17171F] border border-white/[0.08] p-4 sm:p-5 space-y-4">
@@ -158,17 +182,20 @@ export function ProgressionView({
               <div className="py-10 text-center space-y-2">
                 <TrendingUp className="h-10 w-10 text-[#8B5CF6] mx-auto" aria-hidden="true" />
                 <p className="text-sm font-semibold text-[#F5F5F7]">
-                  Aucune performance enregistrée
+                  {tr('Aucune performance enregistrée', 'No logged performances yet')}
                 </p>
                 <p className="text-xs text-[#A1A1AA]">
-                  Valide ta première séance pour suivre l&apos;évolution de tes exercices du catalogue.
+                  {tr(
+                    "Valide ta première séance pour suivre l'évolution de tes exercices du catalogue.",
+                    'Complete your first workout to track progress for your exercises.',
+                  )}
                 </p>
               </div>
             ) : (
               <>
                 <div className="relative">
                   <label htmlFor="exercice-select" className="sr-only">
-                    Choisir un exercice
+                    {tr('Choisir un exercice', 'Choose an exercise')}
                   </label>
                   <select
                     id="exercice-select"
@@ -178,7 +205,7 @@ export function ProgressionView({
                   >
                     {allExerciseNames.map((nom) => (
                       <option key={nom} value={nom} className="bg-[#17171F] text-[#F5F5F7]">
-                        {nom}
+                        {displayExerciseName(nom)}
                       </option>
                     ))}
                   </select>
@@ -201,7 +228,7 @@ export function ProgressionView({
                     : 'bg-[#23232E] text-[#A1A1AA] border border-transparent hover:text-white'
                 }`}
               >
-                Charge &amp; Rép.
+                {tr('Charge & Rép.', 'Load & Reps')}
               </button>
               <button
                 type="button"
@@ -212,7 +239,7 @@ export function ProgressionView({
                     : 'bg-[#23232E] text-[#A1A1AA] border border-transparent hover:text-white'
                 }`}
               >
-                Charge
+                {tr('Charge', 'Load')}
               </button>
               <button
                 type="button"
@@ -223,7 +250,7 @@ export function ProgressionView({
                     : 'bg-[#23232E] text-[#A1A1AA] border border-transparent hover:text-white'
                 }`}
               >
-                Répétitions
+                {tr('Répétitions', 'Reps')}
               </button>
             </div>
 
@@ -231,13 +258,13 @@ export function ProgressionView({
               {(modeGraphique === 'combined' || modeGraphique === 'charge') && (
                 <div className="flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-full shrink-0 bg-[#8B5CF6]" />
-                  <span>Charge de chaque série (kg)</span>
+                  <span>{tr('Charge de chaque série (kg)', 'Weight per set (kg)')}</span>
                 </div>
               )}
               {(modeGraphique === 'combined' || modeGraphique === 'repetitions') && (
                 <div className="flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-full shrink-0 bg-[#C026D3]" />
-                  <span>Répétitions de chaque série</span>
+                  <span>{tr('Répétitions de chaque série', 'Reps per set')}</span>
                 </div>
               )}
             </div>
@@ -250,7 +277,7 @@ export function ProgressionView({
             {filteredExerciseEvolution.length > 0 && (
               <div className="border-t border-white/[0.06] pt-3.5 space-y-2">
                 <p className="text-[11px] font-bold tracking-wider text-[#A1A1AA] uppercase">
-                  Détail de toutes les séries
+                  {tr('Détail de toutes les séries', 'All sets breakdown')}
                 </p>
                 <div className="max-h-44 overflow-y-auto divide-y divide-[#23232E] pr-1">
                   {[...filteredExerciseEvolution].reverse().map((pt) => (
@@ -262,7 +289,7 @@ export function ProgressionView({
                         {formatShortDate(pt.date)}
                       </span>
                       <span className="text-[#F5F5F7] font-medium tabular-nums text-right">
-                        {formatSeriesSummary(pt.series)}
+                        {formatSeriesSummary(pt.series, bwLabel)}
                       </span>
                     </div>
                   ))}
@@ -279,9 +306,14 @@ export function ProgressionView({
           {/* Comparison card */}
           <div className="space-y-3.5">
             <div>
-              <h2 className="text-base font-bold text-[#F5F5F7]">COMPARAISON</h2>
+              <h2 className="text-base font-bold text-[#F5F5F7]">
+                {tr('COMPARAISON', 'COMPARISON')}
+              </h2>
               <p className="text-xs text-[#A1A1AA] mt-1">
-                Ta dernière séance face à la précédente.
+                {tr(
+                  'Ta dernière séance face à la précédente.',
+                  'Your latest session versus the previous one.',
+                )}
               </p>
             </div>
             <ComparisonCard data={filteredExerciseEvolution} />
@@ -290,9 +322,14 @@ export function ProgressionView({
           {/* Programme-filtered evolution card */}
           <div className="space-y-3.5">
             <div>
-              <h2 className="text-base font-bold text-[#F5F5F7]">ÉVOLUTION PAR PROGRAMME</h2>
+              <h2 className="text-base font-bold text-[#F5F5F7]">
+                {tr('ÉVOLUTION PAR PROGRAMME', 'PROGRAM PROGRESS')}
+              </h2>
               <p className="text-xs text-[#A1A1AA] mt-1">
-                Compare uniquement les séances d&apos;un même programme.
+                {tr(
+                  "Compare uniquement les séances d'un même programme.",
+                  'Compare only workouts from the same program.',
+                )}
               </p>
             </div>
 
@@ -300,10 +337,13 @@ export function ProgressionView({
               {programmeNames.length === 0 ? (
                 <div className="py-8 text-center space-y-1.5">
                   <p className="text-sm font-semibold text-[#F5F5F7]">
-                    Aucun programme suivi
+                    {tr('Aucun programme suivi', 'No tracked program')}
                   </p>
                   <p className="text-xs text-[#A1A1AA]">
-                    Crée un programme et termine tes séances pour comparer ton volume.
+                    {tr(
+                      'Crée un programme et termine tes séances pour comparer ton volume.',
+                      'Create a program and complete workouts to compare your volume.',
+                    )}
                   </p>
                 </div>
               ) : (
@@ -312,7 +352,7 @@ export function ProgressionView({
                 <div
                   className="grid grid-cols-2 sm:grid-cols-4 gap-2"
                   role="tablist"
-                  aria-label="Choisir un programme"
+                  aria-label={tr('Choisir un programme', 'Choose a program')}
                 >
                   {programmeNames.map((nom) => {
                     const active = selectedProgramme === nom;
@@ -337,7 +377,7 @@ export function ProgressionView({
               ) : (
                 <div className="relative">
                   <label htmlFor="programme-select" className="sr-only">
-                    Choisir un programme
+                    {tr('Choisir un programme', 'Choose a program')}
                   </label>
                   <select
                     id="programme-select"
@@ -381,7 +421,7 @@ export function ProgressionView({
                       : 'bg-[#23232E] text-[#A1A1AA] border border-transparent hover:text-white'
                   }`}
                 >
-                  Répétitions
+                  {tr('Répétitions', 'Reps')}
                 </button>
               </div>
 
@@ -394,8 +434,11 @@ export function ProgressionView({
               <ProgressChart
                 points={programmeChartPoints}
                 color={programmeMetric === 'volume' ? '#35D07F' : '#C026D3'}
-                unit={programmeMetric === 'volume' ? 'kg' : 'rép.'}
-                emptyMessage={`Aucune séance terminée pour « ${selectedProgramme} » sur cette période.`}
+                unit={programmeMetric === 'volume' ? 'kg' : repsUnit}
+                emptyMessage={tr(
+                  `Aucune séance terminée pour « ${selectedProgramme} » sur cette période.`,
+                  `No completed workouts for "${selectedProgramme}" during this period.`,
+                )}
               />
                 </>
               )}
@@ -414,11 +457,12 @@ function PeriodSelector({
   value: PeriodMonths;
   onChange: (next: PeriodMonths) => void;
 }) {
+  const { tr } = useI18n();
   const options: Array<{ key: PeriodMonths; label: string }> = [
-    { key: 1, label: '1 mois' },
-    { key: 3, label: '3 mois' },
-    { key: 6, label: '6 mois' },
-    { key: 0, label: 'Tout' },
+    { key: 1, label: tr('1 mois', '1 mo') },
+    { key: 3, label: tr('3 mois', '3 mo') },
+    { key: 6, label: tr('6 mois', '6 mo') },
+    { key: 0, label: tr('Tout', 'All') },
   ];
 
   return (
@@ -445,11 +489,17 @@ function PeriodSelector({
 }
 
 function ComparisonCard({ data }: { data: ExerciceEvolutionPoint[] }) {
+  const { tr } = useI18n();
+  const bwLabel = tr('PDC', 'BW');
+  const repsUnit = tr('rép.', 'reps');
   if (data.length < 2) {
     return (
       <div className="rounded-[20px] bg-[#17171F] border border-white/[0.08] p-4">
         <p className="text-xs text-[#A1A1AA]">
-          Il faudra au moins deux séances sur cet exercice pour comparer tes performances.
+          {tr(
+            'Il faudra au moins deux séances sur cet exercice pour comparer tes performances.',
+            'Log at least two sessions for this exercise to compare your performance.',
+          )}
         </p>
       </div>
     );
@@ -459,11 +509,11 @@ function ComparisonCard({ data }: { data: ExerciceEvolutionPoint[] }) {
   const curr = data[data.length - 1];
 
   const rows = [
-    { label: 'Charge maximale', diff: curr.chargeMax - prev.chargeMax, unit: 'kg' },
+    { label: tr('Charge maximale', 'Max load'), diff: curr.chargeMax - prev.chargeMax, unit: 'kg' },
     {
-      label: 'Répétitions totales',
+      label: tr('Répétitions totales', 'Total reps'),
       diff: curr.repetitionsTotales - prev.repetitionsTotales,
-      unit: 'rép.',
+      unit: repsUnit,
     },
     { label: 'Volume', diff: curr.volume - prev.volume, unit: 'kg' },
   ];
@@ -471,7 +521,9 @@ function ComparisonCard({ data }: { data: ExerciceEvolutionPoint[] }) {
   return (
     <div className="rounded-[20px] bg-[#17171F] border border-white/[0.08] p-4 sm:p-5 space-y-2.5">
       <div>
-        <p className="text-[13px] font-bold text-[#F5F5F7]">DERNIÈRE SÉANCE VS PRÉCÉDENTE</p>
+        <p className="text-[13px] font-bold text-[#F5F5F7]">
+          {tr('DERNIÈRE SÉANCE VS PRÉCÉDENTE', 'LATEST VS PREVIOUS SESSION')}
+        </p>
         <p className="text-[11px] text-[#A1A1AA] mt-0.5 tabular-nums">
           {formatShortDate(prev.date)} → {formatShortDate(curr.date)}
         </p>
@@ -480,11 +532,11 @@ function ComparisonCard({ data }: { data: ExerciceEvolutionPoint[] }) {
       <div className="rounded-xl bg-[#23232E]/70 px-3 py-2 space-y-1 text-xs">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[#A1A1AA] tabular-nums">{formatShortDate(prev.date)}</span>
-          <span className="text-[#A1A1AA] tabular-nums">{formatSeriesSummary(prev.series)}</span>
+          <span className="text-[#A1A1AA] tabular-nums">{formatSeriesSummary(prev.series, bwLabel)}</span>
         </div>
         <div className="flex items-center justify-between gap-2">
           <span className="text-[#F5F5F7] font-semibold tabular-nums">{formatShortDate(curr.date)}</span>
-          <span className="text-[#F5F5F7] font-semibold tabular-nums">{formatSeriesSummary(curr.series)}</span>
+          <span className="text-[#F5F5F7] font-semibold tabular-nums">{formatSeriesSummary(curr.series, bwLabel)}</span>
         </div>
       </div>
 
@@ -506,16 +558,16 @@ function ComparisonCard({ data }: { data: ExerciceEvolutionPoint[] }) {
   );
 }
 
-function formatSeriesSummary(series: ExerciceSeriePoint[]): string {
+function formatSeriesSummary(series: ExerciceSeriePoint[], bwLabel: string): string {
   if (series.length === 0) return '—';
   const allSameCharge = series.every((sr) => sr.charge === series[0].charge);
   if (allSameCharge) {
     const c = series[0].charge;
-    const prefix = c > 0 ? `${c} kg` : 'PDC';
+    const prefix = c > 0 ? `${c} kg` : bwLabel;
     return `${prefix} · ${series.map((sr) => sr.repetitions).join(' / ')}`;
   }
   return series
-    .map((sr) => `${sr.charge > 0 ? `${sr.charge} kg` : 'PDC'} × ${sr.repetitions}`)
+    .map((sr) => `${sr.charge > 0 ? `${sr.charge} kg` : bwLabel} × ${sr.repetitions}`)
     .join(' · ');
 }
 
@@ -528,8 +580,9 @@ function ProgrammeSummaryRow({
   metric: 'volume' | 'repetitions';
   programmeName: string;
 }) {
+  const { tr } = useI18n();
   const accentColor = metric === 'volume' ? '#35D07F' : '#C026D3';
-  const unit = metric === 'volume' ? 'kg' : 'rép.';
+  const unit = metric === 'volume' ? 'kg' : tr('rép.', 'reps');
 
   let deltaLabel: string | null = null;
   let deltaColor = '#A1A1AA';
@@ -553,13 +606,14 @@ function ProgrammeSummaryRow({
           {programmeName}
           <span className="font-normal text-[#A1A1AA] tabular-nums">
             {' '}
-            · {data.length} {data.length > 1 ? 'séances' : 'séance'}
+            · {data.length}{' '}
+            {data.length > 1 ? tr('séances', 'sessions') : tr('séance', 'session')}
           </span>
         </span>
       </div>
       {deltaLabel && (
         <span className="font-bold tabular-nums" style={{ color: deltaColor }}>
-          vs préc. : {deltaLabel}
+          {tr('vs préc.', 'vs prev')}: {deltaLabel}
         </span>
       )}
     </div>

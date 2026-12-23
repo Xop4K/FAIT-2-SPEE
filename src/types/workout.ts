@@ -274,11 +274,14 @@ export interface AppliedAdaptationRecord {
   appliedAt: string;
 }
 
+export type AppLanguage = 'fr' | 'en';
+
 export interface UserPreferences {
   dureeReposDefaut: number; // seconds (e.g. 60, 90, 120)
   sonFinRepos: boolean;
   objectifHebdo: number; // default 0
   tempsTransition?: TransitionSettings;
+  langue?: AppLanguage;
 }
 
 export interface WorkoutDatabase {

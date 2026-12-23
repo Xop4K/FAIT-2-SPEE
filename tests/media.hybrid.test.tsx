@@ -20,6 +20,7 @@ import {
   matchCachedMediaUrl,
   precacheProgrammeMedia,
 } from '../src/services/mediaCache';
+import { I18nProvider } from '../src/i18n';
 import { detectLocalCatalogueMedia } from '../scripts/catalogueMediaDetector.mjs';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -242,9 +243,13 @@ describe('ExerciseMedia & UI : vignettes JPG, GIF animés et cascade de secours 
 
   it('affiche les vignettes JPG dans « Choisir un exercice » et les GIF animés dans la fiche détail du Catalogue', () => {
     const pickerRoot = mountElement(
-      createElement(ExercisePickerModal, {
-        onSelect: () => undefined,
-        onClose: () => undefined,
+      createElement(I18nProvider, {
+        lang: 'en',
+        onChangeLanguage: () => undefined,
+        children: createElement(ExercisePickerModal, {
+          onSelect: () => undefined,
+          onClose: () => undefined,
+        }),
       }),
     );
 
@@ -261,9 +266,13 @@ describe('ExerciseMedia & UI : vignettes JPG, GIF animés et cascade de secours 
     mountedRoot = null;
 
     const catalogueRoot = mountElement(
-      createElement(CatalogueView, {
-        programmes: [],
-        onAddExerciseToProgramme: () => undefined,
+      createElement(I18nProvider, {
+        lang: 'en',
+        onChangeLanguage: () => undefined,
+        children: createElement(CatalogueView, {
+          programmes: [],
+          onAddExerciseToProgramme: () => undefined,
+        }),
       }),
     );
 

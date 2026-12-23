@@ -66,6 +66,13 @@ import type {
   UserProfile,
   WorkoutDatabase,
 } from './types/workout';
+import {
+  I18nProvider,
+  type AppLanguage,
+  localizeServiceMessage,
+  persistLanguageMirror,
+  resolveInitialLanguage,
+} from './i18n';
 
 function loadInitialDbWithWeeklyCheck(): WorkoutDatabase {
   const loaded = loadDatabase();
@@ -88,6 +95,9 @@ function loadInitialDbWithWeeklyCheck(): WorkoutDatabase {
 
 export default function App() {
   const [db, setDb] = useState<WorkoutDatabase>(() => loadInitialDbWithWeeklyCheck());
+  const [lang, setLang] = useState<AppLanguage>(() =>
+    resolveInitialLanguage(db.preferences.langue),
+  );
   const [storageNotice, setStorageNotice] = useState<StorageStatusNotice | null>(() =>
     getCurrentStorageStatus(),
   );
@@ -132,6 +142,7 @@ export default function App() {
         saveDatabase(hydratedDb);
       }
       setDb(hydratedDb);
+      setLang(resolveInitialLanguage(hydratedDb.preferences.langue));
       if (
         hasNonEmptyUserData(hydratedDb) ||
         hydratedDb.profile?.questionnaireComplete ||
@@ -156,6 +167,20 @@ export default function App() {
   const commitDb = (nextDb: WorkoutDatabase) => {
     saveDatabase(nextDb);
     setDb(nextDb);
+  };
+
+  const handleChangeLanguage = (nextLang: AppLanguage) => {
+    persistLanguageMirror(nextLang);
+    setLang(nextLang);
+    if (db.preferences.langue !== nextLang) {
+      commitDb({
+        ...db,
+        preferences: {
+          ...db.preferences,
+          langue: nextLang,
+        },
+      });
+    }
   };
 
   const handleStartScheduled = (seance: Seance) => {
@@ -379,6 +404,10 @@ export default function App() {
   };
 
   const handleUpdatePreferences = (preferences: UserPreferences) => {
+    if (preferences.langue && preferences.langue !== lang) {
+      persistLanguageMirror(preferences.langue);
+      setLang(preferences.langue);
+    }
     commitDb({ ...db, preferences });
   };
 
@@ -443,55 +472,77 @@ export default function App() {
     );
   };
 
+  const navLabels: Record<AppTab, string> =
+    lang === 'en'
+      ? {
+          accueil: 'Home',
+          programme: 'Programs',
+          catalogue: 'Catalog',
+          historique: 'History',
+          progression: 'Progress',
+        }
+      : {
+          accueil: 'Accueil',
+          programme: 'Programme',
+          catalogue: 'Catalogue',
+          historique: 'Historique',
+          progression: 'Progrès',
+        };
+
   const navItems: Array<{ id: AppTab; label: string; icon: typeof Home }> = [
-    { id: 'accueil', label: 'Accueil', icon: Home },
-    { id: 'programme', label: 'Programme', icon: Dumbbell },
-    { id: 'catalogue', label: 'Catalogue', icon: BookOpen },
-    { id: 'historique', label: 'Historique', icon: History },
-    { id: 'progression', label: 'Progrès', icon: TrendingUp },
+    { id: 'accueil', label: navLabels.accueil, icon: Home },
+    { id: 'programme', label: navLabels.programme, icon: Dumbbell },
+    { id: 'catalogue', label: navLabels.catalogue, icon: BookOpen },
+    { id: 'historique', label: navLabels.historique, icon: History },
+    { id: 'progression', label: navLabels.progression, icon: TrendingUp },
   ];
 
   // Active workout fullscreen mode
   if (activeSeance) {
     return (
-      <div className="min-h-screen bg-[#0B0B0F] text-[#F5F5F7]">
-        <main className="max-w-5xl mx-auto px-4 sm:px-6 pt-5 pb-12">
-          <SeanceView
-            key={activeSeance.id}
-            db={db}
-            seance={activeSeance}
-            onUpdateSeance={handleUpdateActiveSeance}
-            onFinishAndClose={handleFinishAndCloseSeance}
-            onAbandon={handleAbandonSeance}
-            onExitWithoutClosing={() => setActiveSeanceId(null)}
-          />
-        </main>
-      </div>
+      <I18nProvider lang={lang} onChangeLanguage={handleChangeLanguage}>
+        <div className="min-h-screen bg-[#0B0B0F] text-[#F5F5F7]">
+          <main className="max-w-5xl mx-auto px-4 sm:px-6 pt-5 pb-12">
+            <SeanceView
+              key={activeSeance.id}
+              db={db}
+              seance={activeSeance}
+              onUpdateSeance={handleUpdateActiveSeance}
+              onFinishAndClose={handleFinishAndCloseSeance}
+              onAbandon={handleAbandonSeance}
+              onExitWithoutClosing={() => setActiveSeanceId(null)}
+            />
+          </main>
+        </div>
+      </I18nProvider>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#0B0B0F] text-[#F5F5F7] flex flex-col md:flex-row">
-      {/* Desktop Left Navigation Rail */}
-      <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 bg-[#17171F] border-r border-white/[0.08] p-5 justify-between">
-        <div className="space-y-8">
-          <div className="px-1.5 flex items-center gap-3">
-            <div className="h-11 w-11 rounded-[13px] overflow-hidden shrink-0 shadow-[0_0_18px_rgba(168,85,247,0.32)] bg-[#010101]">
-              <img
-                src={`${import.meta.env.BASE_URL}assets/aistudio/LogoV2_1bce4084.png`}
-                alt="Logo FAIT 2 SPEE"
-                className="h-full w-full object-cover scale-[1.12]"
-              />
+    <I18nProvider lang={lang} onChangeLanguage={handleChangeLanguage}>
+      <div className="min-h-screen bg-[#0B0B0F] text-[#F5F5F7] flex flex-col md:flex-row">
+        {/* Desktop Left Navigation Rail */}
+        <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 bg-[#17171F] border-r border-white/[0.08] p-5 justify-between">
+          <div className="space-y-8">
+            <div className="px-1.5 flex items-center gap-3">
+              <div className="h-11 w-11 rounded-[13px] overflow-hidden shrink-0 shadow-[0_0_18px_rgba(168,85,247,0.32)] bg-[#010101]">
+                <img
+                  src={`${import.meta.env.BASE_URL}assets/aistudio/LogoV2_1bce4084.png`}
+                  alt="Logo FAIT 2 SPEE"
+                  className="h-full w-full object-cover scale-[1.12]"
+                />
+              </div>
+              <div className="min-w-0">
+                <span className="text-lg font-extrabold tracking-[0.06em] text-white whitespace-nowrap block leading-tight">
+                  FAIT 2 SPEE
+                </span>
+                <p className="text-xs text-[#A1A1AA] mt-0.5 truncate">
+                  {lang === 'en' ? 'Local workout tracker' : 'Suivi musculation local'}
+                </p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <span className="text-lg font-extrabold tracking-[0.06em] text-white whitespace-nowrap block leading-tight">
-                FAIT 2 SPEE
-              </span>
-              <p className="text-xs text-[#A1A1AA] mt-0.5 truncate">Suivi musculation local</p>
-            </div>
-          </div>
 
-          <nav aria-label="Navigation principale" className="space-y-1.5">
+            <nav aria-label={lang === 'en' ? 'Main navigation' : 'Navigation principale'} className="space-y-1.5">
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
@@ -524,11 +575,11 @@ export default function App() {
             className="w-full min-h-[44px] px-3.5 rounded-2xl bg-[#23232E] hover:bg-[#2C2C3A] text-xs font-semibold text-[#F5F5F7] flex items-center gap-2.5 transition-colors"
           >
             <Settings className="h-4 w-4 text-[#8B5CF6] shrink-0" aria-hidden="true" />
-            <span>Données & Confidentialité</span>
+            <span>{lang === 'en' ? 'Settings & Privacy' : 'Données & Confidentialité'}</span>
           </button>
           <div className="px-2 flex items-center gap-2 text-[11px] text-[#A1A1AA]">
             <ShieldCheck className="h-4 w-4 text-[#35D07F] shrink-0" aria-hidden="true" />
-            <span>Stockage 100 % hors-ligne</span>
+            <span>{lang === 'en' ? '100% offline storage' : 'Stockage 100 % hors-ligne'}</span>
           </div>
         </div>
       </aside>
@@ -550,20 +601,24 @@ export default function App() {
               <div className="flex items-start gap-2.5 min-w-0">
                 <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
                 <div className="space-y-1 min-w-0">
-                  <p className="leading-relaxed">{storageNotice.message}</p>
+                  <p className="leading-relaxed">
+                    {localizeServiceMessage(storageNotice.message, lang)}
+                  </p>
                   <button
                     type="button"
                     onClick={() => setSettingsOpen(true)}
                     className="font-bold underline hover:opacity-80"
                   >
-                    Ouvrir Sauvegarde & Récupération
+                    {lang === 'en'
+                      ? 'Open Backup & Recovery'
+                      : 'Ouvrir Sauvegarde & Récupération'}
                   </button>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => publishStorageStatus(null)}
-                aria-label="Fermer l’alerte de stockage"
+                aria-label={lang === 'en' ? 'Close storage alert' : 'Fermer l’alerte de stockage'}
                 className="p-1 opacity-75 hover:opacity-100 shrink-0"
               >
                 <X className="h-4 w-4" />
@@ -636,7 +691,7 @@ export default function App() {
 
       {/* Mobile Bottom Navigation Bar (< 15% height) */}
       <nav
-        aria-label="Navigation mobile"
+        aria-label={lang === 'en' ? 'Mobile navigation' : 'Navigation mobile'}
         className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#17171F]/95 backdrop-blur-md border-t border-white/[0.08] pb-safe"
       >
         <div className="grid grid-cols-5 h-16 items-center px-1">
@@ -677,8 +732,15 @@ export default function App() {
           onUpdatePreferences={handleUpdatePreferences}
           onOpenQuestionnaire={() => setQuestionnaireOpen(true)}
           onResetDurationLearning={() => setDb(resetDurationLearning(db))}
-          onReplaceDatabase={(nextDb) => setDb(nextDb)}
-          onResetDatabase={() => setDb(resetDatabase())}
+          onReplaceDatabase={(nextDb) => {
+            setDb(nextDb);
+            setLang(resolveInitialLanguage(nextDb.preferences.langue));
+          }}
+          onResetDatabase={() => {
+            const resetDb = resetDatabase();
+            setDb(resetDb);
+            setLang(resolveInitialLanguage(resetDb.preferences.langue));
+          }}
         />
       )}
 
@@ -766,5 +828,6 @@ export default function App() {
         />
       )}
     </div>
+    </I18nProvider>
   );
 }

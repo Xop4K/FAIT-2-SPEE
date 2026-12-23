@@ -27,6 +27,12 @@ import {
 } from '../services/storage';
 import { formatDurationMinutes } from '../services/workoutAdapter';
 import type { ExerciceCatalogItem, Seance, WorkoutDatabase } from '../types/workout';
+import {
+  getLocalizedExerciseInstructions,
+  getLocalizedExerciseName,
+  localizeServiceMessage,
+  useI18n,
+} from '../i18n';
 import { ExerciseMedia } from './ExerciseMedia';
 import { ExercisePickerModal } from './ExercisePickerModal';
 import { MuscleTag } from './MuscleTag';
@@ -77,6 +83,7 @@ export function SeanceView({
   onAbandon,
   onExitWithoutClosing,
 }: SeanceViewProps) {
+  const { lang, tr } = useI18n();
   // Resume at the first incomplete exercise/set automatically
   const initialExerciseIdx = useMemo(() => {
     const idx = seance.exercices.findIndex((ex) => ex.statut !== 'termine' && ex.statut !== 'non_effectue');
@@ -354,7 +361,12 @@ export function SeanceView({
       parsedReps <= 0 ||
       parsedReps > 500
     ) {
-      setErrorMsg('Entre un poids valide (≥ 0 kg) et un nombre entier de répétitions (> 0).');
+      setErrorMsg(
+        tr(
+          'Entre un poids valide (≥ 0 kg) et un nombre entier de répétitions (> 0).',
+          'Enter a valid weight (≥ 0 kg) and a whole number of reps (> 0).',
+        ),
+      );
       return;
     }
 
@@ -383,10 +395,18 @@ export function SeanceView({
       const beat1RM = current1RM !== null && prevBest1RM > 0 && current1RM > prevBest1RM;
 
       if (beatCharge || beat1RM) {
+        const displayName =
+          getLocalizedExerciseName(currentExercice.exerciceId, lang) || currentExercice.nom;
         const detail = beatCharge
-          ? `Charge max : ${roundedCharge} kg (ancien : ${prevBestCharge} kg)`
-          : `1RM estimé : ${current1RM} kg (ancien : ${prevBest1RM} kg)`;
-        const entry = { exerciseName: currentExercice.nom, detail };
+          ? tr(
+              `Charge max : ${roundedCharge} kg (ancien : ${prevBestCharge} kg)`,
+              `Max weight: ${roundedCharge} kg (prev: ${prevBestCharge} kg)`,
+            )
+          : tr(
+              `1RM estimé : ${current1RM} kg (ancien : ${prevBest1RM} kg)`,
+              `Est. 1RM: ${current1RM} kg (prev: ${prevBest1RM} kg)`,
+            );
+        const entry = { exerciseName: displayName, detail };
         setPrBanner(entry);
         setSessionPrs((prev) => [...prev, entry]);
       } else {
@@ -559,7 +579,10 @@ export function SeanceView({
         : computeSeanceElapsedSeconds(sessionStartMs);
     const actualMinutes = Math.max(1, Math.round(effectiveDurationSec / 60));
 
-    const fatigueLabels = ['Très frais', 'Frais', 'Normal', 'Fatigué', 'Épuisé'];
+    const fatigueLabels =
+      lang === 'en'
+        ? ['Very fresh', 'Fresh', 'Normal', 'Tired', 'Exhausted']
+        : ['Très frais', 'Frais', 'Normal', 'Fatigué', 'Épuisé'];
 
     const handleCompleteConfirm = () => {
       const trimmedNote = commentairePostSeance.trim();
@@ -581,30 +604,38 @@ export function SeanceView({
             <CheckCircle2 className="h-10 w-10" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-white">SÉANCE TERMINÉE !</h1>
+            <h1 className="text-2xl font-bold text-white">
+              {tr('SÉANCE TERMINÉE !', 'WORKOUT COMPLETE!')}
+            </h1>
             <p className="mt-1.5 text-sm text-[#A1A1AA]">
               {seance.adaptation
-                ? `Séance adaptée (${seance.adaptation.tempsDisponibleMin} min) terminée. Tes séries ont été sauvegardées.`
-                : 'Bravo ! Toutes tes séries enregistrées ont été sauvegardées.'}
+                ? tr(
+                    `Séance adaptée (${seance.adaptation.tempsDisponibleMin} min) terminée. Tes séries ont été sauvegardées.`,
+                    `Adapted workout (${seance.adaptation.tempsDisponibleMin} min) complete. Your sets have been saved.`,
+                  )
+                : tr(
+                    'Bravo ! Toutes tes séries enregistrées ont été sauvegardées.',
+                    'Great job! All your logged sets have been saved.',
+                  )}
             </p>
           </div>
         </div>
 
         <div className="grid grid-cols-3 gap-2.5 text-left">
           <div className="rounded-2xl bg-[#17171F] border border-white/[0.08] p-3.5">
-            <p className="text-[11px] text-[#A1A1AA]">Volume total</p>
+            <p className="text-[11px] text-[#A1A1AA]">{tr('Volume total', 'Total volume')}</p>
             <p className="mt-1 text-lg sm:text-xl font-bold text-[#8B5CF6] tabular-nums">
               {totalVolume} kg
             </p>
           </div>
           <div className="rounded-2xl bg-[#17171F] border border-white/[0.08] p-3.5">
-            <p className="text-[11px] text-[#A1A1AA]">Séries</p>
+            <p className="text-[11px] text-[#A1A1AA]">{tr('Séries', 'Sets')}</p>
             <p className="mt-1 text-lg sm:text-xl font-bold text-[#35D07F] tabular-nums">
               {totalValidSets}
             </p>
           </div>
           <div className="rounded-2xl bg-[#17171F] border border-white/[0.08] p-3.5">
-            <p className="text-[11px] text-[#A1A1AA]">Durée réelle</p>
+            <p className="text-[11px] text-[#A1A1AA]">{tr('Durée réelle', 'Actual duration')}</p>
             <p className="mt-1 text-lg sm:text-xl font-bold text-white tabular-nums">
               {formatDurationMinutes(actualMinutes)}
             </p>
@@ -615,8 +646,9 @@ export function SeanceView({
           <div className="rounded-2xl bg-[#F59E0B]/10 border border-[#F59E0B]/40 p-4 space-y-2 text-left">
             <p className="text-xs font-bold uppercase tracking-wider text-[#FBBF24] flex items-center gap-1.5">
               <Trophy className="h-4 w-4" aria-hidden="true" />
-              {sessionPrs.length} nouveau{sessionPrs.length > 1 ? 'x' : ''} record
-              {sessionPrs.length > 1 ? 's' : ''} battu{sessionPrs.length > 1 ? 's' : ''} !
+              {lang === 'en'
+                ? `${sessionPrs.length} new personal record${sessionPrs.length > 1 ? 's' : ''}!`
+                : `${sessionPrs.length} nouveau${sessionPrs.length > 1 ? 'x' : ''} record${sessionPrs.length > 1 ? 's' : ''} battu${sessionPrs.length > 1 ? 's' : ''} !`}
             </p>
             <ul className="space-y-1 text-xs text-[#F5F5F7]">
               {sessionPrs.map((pr, idx) => (
@@ -633,10 +665,10 @@ export function SeanceView({
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold text-[#F5F5F7]">
-                Difficulté ressentie (RPE)
+                {tr('Difficulté ressentie (RPE)', 'Perceived difficulty (RPE)')}
               </span>
               <span className="text-xs text-[#B794F6] font-semibold tabular-nums">
-                {rpeGlobal ? `${rpeGlobal} / 10` : 'Optionnel'}
+                {rpeGlobal ? `${rpeGlobal} / 10` : tr('Optionnel', 'Optional')}
               </span>
             </div>
             <div className="grid grid-cols-5 gap-1.5">
@@ -659,17 +691,20 @@ export function SeanceView({
               })}
             </div>
             <p className="text-[11px] text-[#A1A1AA]">
-              6 = facile · 8 = 2 reps en réserve · 10 = effort maximal
+              {tr(
+                '6 = facile · 8 = 2 reps en réserve · 10 = effort maximal',
+                '6 = easy · 8 = 2 reps in reserve · 10 = max effort',
+              )}
             </p>
           </div>
 
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold text-[#F5F5F7]">
-                État de fatigue après la séance
+                {tr('État de fatigue après la séance', 'Fatigue level after workout')}
               </span>
               <span className="text-xs text-[#35D07F] font-semibold">
-                {fatigueRessentie ? fatigueLabels[fatigueRessentie - 1] : 'Optionnel'}
+                {fatigueRessentie ? fatigueLabels[fatigueRessentie - 1] : tr('Optionnel', 'Optional')}
               </span>
             </div>
             <div className="grid grid-cols-5 gap-1.5">
@@ -698,7 +733,10 @@ export function SeanceView({
             maxLength={200}
             value={commentairePostSeance}
             onChange={(e) => setCommentairePostSeance(e.target.value)}
-            placeholder="Ressenti ou note rapide (optionnel)..."
+            placeholder={tr(
+              'Ressenti ou note rapide (optionnel)...',
+              'Feeling or quick note (optional)...',
+            )}
             className="w-full min-h-[42px] rounded-xl bg-[#23232E] px-3.5 text-xs text-white placeholder:text-white/35 focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]"
           />
         </div>
@@ -708,7 +746,7 @@ export function SeanceView({
           onClick={handleCompleteConfirm}
           className="w-full min-h-[54px] rounded-2xl bg-[#8B5CF6] hover:bg-[#7C3AED] text-white font-bold text-sm"
         >
-          TERMINER
+          {tr('TERMINER', 'FINISH')}
         </button>
       </div>
     );
@@ -717,6 +755,9 @@ export function SeanceView({
   if (!currentExercice || !currentSerie) return null;
 
   const catalogItem = EXERCICES_BY_ID.get(currentExercice.exerciceId);
+  const currentExerciseDisplayName =
+    getLocalizedExerciseName(currentExercice.exerciceId, lang) || currentExercice.nom;
+  const currentExerciseSteps = getLocalizedExerciseInstructions(currentExercice.exerciceId, lang);
   const progressPct = ((exIndex + 1) / seance.exercices.length) * 100;
   const restActive = restEndTime !== null && secondsLeft > 0;
   const mins = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
@@ -730,7 +771,10 @@ export function SeanceView({
           <button
             type="button"
             onClick={onExitWithoutClosing}
-            aria-label="Revenir (la séance reste en cours)"
+            aria-label={tr(
+              'Revenir (la séance reste en cours)',
+              'Go back (workout stays in progress)',
+            )}
             className="min-h-[44px] min-w-[44px] rounded-xl bg-[#17171F] border border-white/[0.08] flex items-center justify-center text-white hover:bg-[#23232E] shrink-0"
           >
             <ArrowLeft className="h-5 w-5" />
@@ -740,9 +784,12 @@ export function SeanceView({
               {seance.nomProgramme}
             </h1>
             <p className="text-xs font-bold tracking-wider text-[#B794F6] tabular-nums">
-              EXERCICE {exIndex + 1} / {seance.exercices.length}
+              {tr('EXERCICE', 'EXERCISE')} {exIndex + 1} / {seance.exercices.length}
               {seance.adaptation
-                ? ` · Adaptée (${seance.adaptation.tempsDisponibleMin} min · repos ${seance.adaptation.dureeReposSec}s)`
+                ? tr(
+                    ` · Adaptée (${seance.adaptation.tempsDisponibleMin} min · repos ${seance.adaptation.dureeReposSec}s)`,
+                    ` · Adapted (${seance.adaptation.tempsDisponibleMin} min · rest ${seance.adaptation.dureeReposSec}s)`,
+                  )
                 : ''}
             </p>
           </div>
@@ -754,7 +801,7 @@ export function SeanceView({
           className="min-h-[44px] px-3.5 rounded-xl border border-[#EF4444]/60 text-[#EF4444] hover:bg-[#EF4444]/10 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0"
         >
           <X className="h-4 w-4" aria-hidden="true" />
-          ABANDONNER
+          {tr('ABANDONNER', 'ABANDON')}
         </button>
       </div>
 
@@ -771,7 +818,7 @@ export function SeanceView({
         <div className="rounded-[20px] bg-[#23232E] border border-[#8B5CF6] p-5 text-center space-y-3.5">
           <div className="flex items-center justify-center gap-2 text-xs font-bold tracking-[0.08em] text-[#B794F6]">
             <Clock className="h-4 w-4" aria-hidden="true" />
-            <span>TEMPS DE REPOS</span>
+            <span>{tr('TEMPS DE REPOS', 'REST TIMER')}</span>
           </div>
 
           <p className="text-[44px] leading-none font-bold text-white font-mono-nums">
@@ -792,7 +839,7 @@ export function SeanceView({
               className="flex-1 max-w-[220px] min-h-[44px] px-4 rounded-xl border border-[#8B5CF6] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 hover:bg-[#8B5CF6]/15"
             >
               <SkipForward className="h-4 w-4" aria-hidden="true" />
-              PASSER LE REPOS
+              {tr('PASSER LE REPOS', 'SKIP REST')}
             </button>
             <button
               type="button"
@@ -811,7 +858,7 @@ export function SeanceView({
             <Trophy className="h-5 w-5 text-[#FBBF24] shrink-0" aria-hidden="true" />
             <div className="min-w-0">
               <p className="text-xs font-bold uppercase tracking-wider text-[#FBBF24]">
-                Nouveau record !
+                {tr('Nouveau record !', 'New record!')}
               </p>
               <p className="text-xs text-[#F5F5F7] truncate">
                 {prBanner.exerciseName} · {prBanner.detail}
@@ -821,7 +868,7 @@ export function SeanceView({
           <button
             type="button"
             onClick={() => setPrBanner(null)}
-            aria-label="Fermer la notification de record"
+            aria-label={tr('Fermer la notification de record', 'Dismiss record notification')}
             className="text-[#A1A1AA] hover:text-white p-1 shrink-0"
           >
             <X className="h-4 w-4" />
@@ -833,14 +880,16 @@ export function SeanceView({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-6 space-y-4">
           <div className="flex items-start justify-between gap-2.5">
-            <h2 className="text-2xl font-bold text-white leading-snug">{currentExercice.nom}</h2>
+            <h2 className="text-2xl font-bold text-white leading-snug">
+              {currentExerciseDisplayName}
+            </h2>
             <button
               type="button"
               onClick={() => setReplaceModalOpen(true)}
               className="min-h-[38px] px-3 rounded-xl bg-[#23232E] hover:bg-[#35234F] border border-white/[0.08] text-xs font-semibold text-[#B794F6] hover:text-white flex items-center gap-1.5 transition-colors shrink-0 whitespace-nowrap"
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              Remplacer
+              {tr('Remplacer', 'Replace')}
             </button>
           </div>
 
@@ -868,11 +917,21 @@ export function SeanceView({
                   <div className="space-y-1">
                     <p className="font-bold">
                       {isIncompat
-                        ? 'Exercice incompatible avec tes limitations déclarées'
-                        : 'Prudence recommandée pour tes articulations'}
+                        ? tr(
+                            'Exercice incompatible avec tes limitations déclarées',
+                            'Exercise incompatible with your declared limitations',
+                          )
+                        : tr(
+                            'Prudence recommandée pour tes articulations',
+                            'Caution recommended for your joints',
+                          )}
                     </p>
-                    <p className="opacity-90">{safety.summaryReason}</p>
-                    <p className="text-[11px] opacity-75">{NON_MEDICAL_SAFETY_DISCLAIMER}</p>
+                    <p className="opacity-90">
+                      {localizeServiceMessage(safety.summaryReason, lang)}
+                    </p>
+                    <p className="text-[11px] opacity-75">
+                      {localizeServiceMessage(NON_MEDICAL_SAFETY_DISCLAIMER, lang)}
+                    </p>
                   </div>
                 </div>
               </div>
@@ -883,7 +942,7 @@ export function SeanceView({
             src={catalogItem?.illustration}
             fallbackSrc={catalogItem?.fallbackIllustration ?? catalogItem?.previewImage}
             fallbackSources={catalogItem?.illustrationFallbacks}
-            alt={currentExercice.nom}
+            alt={currentExerciseDisplayName}
             heightClass="h-56 sm:h-64"
           />
 
@@ -898,14 +957,14 @@ export function SeanceView({
             ))}
           </div>
 
-          {catalogItem?.instructionsFr && catalogItem.instructionsFr.length > 0 && (
+          {currentExerciseSteps.length > 0 && (
             <div className="rounded-2xl bg-[#17171F] border border-white/[0.08] p-3.5">
               <button
                 type="button"
                 onClick={() => setInstructionsOpen((v) => !v)}
                 className="w-full min-h-[36px] flex items-center justify-between text-xs font-semibold text-[#B794F6] hover:text-white transition-colors"
               >
-                <span>Conseils d'exécution</span>
+                <span>{tr("Conseils d'exécution", 'Execution tips')}</span>
                 <ChevronDown
                   className={`h-4 w-4 transition-transform ${instructionsOpen ? 'rotate-180' : ''}`}
                   aria-hidden="true"
@@ -913,7 +972,7 @@ export function SeanceView({
               </button>
               {instructionsOpen && (
                 <ol className="mt-2.5 space-y-1.5 text-xs text-[#F5F5F7]/85 leading-relaxed">
-                  {catalogItem.instructionsFr.map((step, i) => (
+                  {currentExerciseSteps.map((step, i) => (
                     <li key={i} className="flex gap-2">
                       <span className="font-mono-nums text-[#B794F6] shrink-0">
                         {String(i + 1).padStart(2, '0')}.
@@ -930,18 +989,18 @@ export function SeanceView({
         <div className="lg:col-span-6 space-y-4">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <p className="text-sm font-bold tracking-wider text-[#B794F6] tabular-nums">
-              SÉRIE {serieIndex + 1} / {currentExercice.series.length}
+              {tr('SÉRIE', 'SET')} {serieIndex + 1} / {currentExercice.series.length}
             </p>
             <div className="flex items-center gap-2.5 text-xs tabular-nums flex-wrap">
               {targetChargeKg !== null && (
                 <span className="text-[#35D07F] font-semibold">
-                  Cible : {targetChargeKg} kg
+                  {tr('Cible :', 'Target:')} {targetChargeKg} kg
                 </span>
               )}
               {matchingLastSet && (
                 <div className="inline-flex items-center gap-2">
                   <span className="text-[#A1A1AA]">
-                    Dernière fois :{' '}
+                    {tr('Dernière fois :', 'Last time:')}{' '}
                     <strong className="text-[#F5F5F7]">
                       {matchingLastSet.charge ?? 0} kg × {matchingLastSet.repetitions ?? 0}
                     </strong>
@@ -953,7 +1012,7 @@ export function SeanceView({
                     className="min-h-[28px] px-2.5 rounded-lg bg-[#35234F] hover:bg-[#432B63] disabled:opacity-40 text-[11px] font-bold text-[#B794F6] hover:text-white inline-flex items-center gap-1 transition-colors"
                   >
                     <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                    Reprendre
+                    {tr('Reprendre', 'Reuse')}
                   </button>
                 </div>
               )}
@@ -976,9 +1035,15 @@ export function SeanceView({
                         : 'bg-[#17171F] border-white/[0.06] text-[#A1A1AA]'
                   }`}
                 >
-                  <div>Série {sr.numero}</div>
+                  <div>
+                    {tr('Série', 'Set')} {sr.numero}
+                  </div>
                   <div className="text-[11px] opacity-90">
-                    {isDone ? `${sr.charge ?? 0}kg × ${sr.repetitions}` : isCurrent ? 'En cours' : 'À faire'}
+                    {isDone
+                      ? `${sr.charge ?? 0}kg × ${sr.repetitions}`
+                      : isCurrent
+                        ? tr('En cours', 'Current')
+                        : tr('À faire', 'Up next')}
                   </div>
                 </div>
               );
@@ -988,20 +1053,26 @@ export function SeanceView({
           {/* Entry card */}
           <div className="rounded-[22px] bg-[#17171F] border border-white/[0.08] p-5 space-y-5">
             <p className="text-sm text-white/75 tabular-nums">
-              Objectif : {currentExercice.repetitionsMin} à {currentExercice.repetitionsMax} répétitions
+              {tr(
+                `Objectif : ${currentExercice.repetitionsMin} à ${currentExercice.repetitionsMax} répétitions`,
+                `Target: ${currentExercice.repetitionsMin} to ${currentExercice.repetitionsMax} reps`,
+              )}
             </p>
 
             {/* Weight input with steppers */}
             <div className="space-y-2">
               <label htmlFor="input-charge" className="text-sm font-medium text-white block">
-                Poids utilisé (kg) — 0 si poids du corps
+                {tr(
+                  'Poids utilisé (kg) — 0 si poids du corps',
+                  'Weight used (kg) — 0 for bodyweight',
+                )}
               </label>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   disabled={restActive}
                   onClick={() => adjustCharge(-2.5)}
-                  aria-label="Retirer 2.5 kg"
+                  aria-label={tr('Retirer 2.5 kg', 'Subtract 2.5 kg')}
                   className="min-h-[48px] min-w-[48px] rounded-2xl bg-[#23232E] text-white hover:bg-[#2E2E3C] disabled:opacity-40 flex items-center justify-center"
                 >
                   <Minus className="h-4 w-4" />
@@ -1013,14 +1084,14 @@ export function SeanceView({
                   disabled={restActive}
                   value={chargeInput}
                   onChange={(e) => setChargeInput(e.target.value)}
-                  placeholder="Ex : 20"
+                  placeholder={tr('Ex : 20', 'e.g. 20')}
                   className="flex-1 min-h-[48px] rounded-2xl bg-[#23232E] px-4 text-base font-semibold text-white text-center tabular-nums placeholder:text-white/35 disabled:opacity-50"
                 />
                 <button
                   type="button"
                   disabled={restActive}
                   onClick={() => adjustCharge(2.5)}
-                  aria-label="Ajouter 2.5 kg"
+                  aria-label={tr('Ajouter 2.5 kg', 'Add 2.5 kg')}
                   className="min-h-[48px] min-w-[48px] rounded-2xl bg-[#23232E] text-white hover:bg-[#2E2E3C] disabled:opacity-40 flex items-center justify-center"
                 >
                   <Plus className="h-4 w-4" />
@@ -1031,14 +1102,14 @@ export function SeanceView({
             {/* Reps input with steppers */}
             <div className="space-y-2">
               <label htmlFor="input-reps" className="text-sm font-medium text-white block">
-                Répétitions effectuées
+                {tr('Répétitions effectuées', 'Completed reps')}
               </label>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   disabled={restActive}
                   onClick={() => adjustReps(-1)}
-                  aria-label="Retirer 1 répétition"
+                  aria-label={tr('Retirer 1 répétition', 'Subtract 1 rep')}
                   className="min-h-[48px] min-w-[48px] rounded-2xl bg-[#23232E] text-white hover:bg-[#2E2E3C] disabled:opacity-40 flex items-center justify-center"
                 >
                   <Minus className="h-4 w-4" />
@@ -1052,14 +1123,14 @@ export function SeanceView({
                   disabled={restActive}
                   value={repsInput}
                   onChange={(e) => setRepsInput(e.target.value)}
-                  placeholder="Ex : 12"
+                  placeholder={tr('Ex : 12', 'e.g. 12')}
                   className="flex-1 min-h-[48px] rounded-2xl bg-[#23232E] px-4 text-base font-semibold text-white text-center tabular-nums placeholder:text-white/35 disabled:opacity-50"
                 />
                 <button
                   type="button"
                   disabled={restActive}
                   onClick={() => adjustReps(1)}
-                  aria-label="Ajouter 1 répétition"
+                  aria-label={tr('Ajouter 1 répétition', 'Add 1 rep')}
                   className="min-h-[48px] min-w-[48px] rounded-2xl bg-[#23232E] text-white hover:bg-[#2E2E3C] disabled:opacity-40 flex items-center justify-center"
                 >
                   <Plus className="h-4 w-4" />
@@ -1076,7 +1147,7 @@ export function SeanceView({
               className="w-full min-h-[54px] rounded-2xl bg-[#8B5CF6] hover:bg-[#7C3AED] disabled:opacity-40 text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors"
             >
               <Check className="h-5 w-5" aria-hidden="true" />
-              VALIDER LA SÉRIE
+              {tr('VALIDER LA SÉRIE', 'LOG SET')}
             </button>
 
             <button
@@ -1084,7 +1155,7 @@ export function SeanceView({
               onClick={handleSkipExercise}
               className="w-full min-h-[44px] rounded-xl text-xs font-semibold text-[#A1A1AA] hover:text-white hover:bg-[#23232E] transition-colors"
             >
-              Passer cet exercice
+              {tr('Passer cet exercice', 'Skip this exercise')}
             </button>
           </div>
         </div>
@@ -1098,9 +1169,14 @@ export function SeanceView({
           aria-modal="true"
         >
           <div className="w-full max-w-md rounded-3xl bg-[#17171F] border border-white/[0.08] p-6 space-y-4">
-            <h3 className="text-lg font-bold text-white">Abandonner la séance ?</h3>
+            <h3 className="text-lg font-bold text-white">
+              {tr('Abandonner la séance ?', 'Abandon workout?')}
+            </h3>
             <p className="text-sm text-white/75 leading-relaxed">
-              Ta séance sera enregistrée comme abandonnée. Les séries déjà validées seront conservées et cette séance comptera comme manquée dans tes statistiques.
+              {tr(
+                'Ta séance sera enregistrée comme abandonnée. Les séries déjà validées seront conservées et cette séance comptera comme manquée dans tes statistiques.',
+                'Your workout will be marked as abandoned. Already logged sets will be kept and this workout will count as missed in your stats.',
+              )}
             </p>
             <div className="flex gap-3 pt-2">
               <button
@@ -1108,7 +1184,7 @@ export function SeanceView({
                 onClick={() => setConfirmAbandonOpen(false)}
                 className="flex-1 min-h-[46px] rounded-xl bg-[#23232E] text-white text-xs font-bold"
               >
-                CONTINUER
+                {tr('CONTINUER', 'CONTINUE')}
               </button>
               <button
                 type="button"
@@ -1118,7 +1194,7 @@ export function SeanceView({
                 }}
                 className="flex-1 min-h-[46px] rounded-xl bg-[#EF4444] text-white text-xs font-bold"
               >
-                ABANDONNER
+                {tr('ABANDONNER', 'ABANDON')}
               </button>
             </div>
           </div>

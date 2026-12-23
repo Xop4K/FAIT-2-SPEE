@@ -7,8 +7,16 @@ import {
   EXERCICES_CATALOG,
   getSalleEffectiveMateriels,
   isNonStandardCatalogExercise,
-  normalizeSearchText,
 } from '../data/catalog';
+import {
+  getLocalizedCategory,
+  getLocalizedEquipment,
+  getLocalizedExerciseName,
+  getLocalizedMuscle,
+  localizeServiceMessage,
+  matchesExerciseSearch,
+  useI18n,
+} from '../i18n';
 import {
   assessExerciseSafety,
   type ExerciseSafetyReport,
@@ -41,6 +49,7 @@ export function ExercisePickerModal({
   onSelect,
   onClose,
 }: ExercisePickerModalProps) {
+  const { lang, tr } = useI18n();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string>('Tous');
   const [muscleFilter, setMuscleFilter] = useState<string>('Tous');
@@ -60,7 +69,6 @@ export function ExercisePickerModal({
   );
 
   const filtered = useMemo(() => {
-    const q = normalizeSearchText(query);
     const allowedEquipments = activeSalle
       ? new Set(getSalleEffectiveMateriels(activeSalle))
       : null;
@@ -75,11 +83,7 @@ export function ExercisePickerModal({
       if (muscleFilter !== 'Tous' && !ex.muscles.some((m) => m.muscle === muscleFilter)) {
         return false;
       }
-      if (!q) return true;
-      const haystack = normalizeSearchText(
-        `${ex.nom} ${ex.materiel} ${ex.categorie ?? ''} ${ex.muscles.map((m) => m.muscle).join(' ')}`,
-      );
-      return haystack.includes(q);
+      return matchesExerciseSearch(ex, query, lang);
     });
 
     return matches.sort((a, b) => {
@@ -97,9 +101,13 @@ export function ExercisePickerModal({
       const aNonStd = isNonStandardCatalogExercise(a);
       const bNonStd = isNonStandardCatalogExercise(b);
       if (aNonStd !== bNonStd) return aNonStd ? 1 : -1;
-      return a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' });
+      return getLocalizedExerciseName(a, lang).localeCompare(
+        getLocalizedExerciseName(b, lang),
+        lang === 'en' ? 'en' : 'fr',
+        { sensitivity: 'base' },
+      );
     });
-  }, [query, category, muscleFilter, activeSalle, limitations]);
+  }, [query, category, muscleFilter, activeSalle, limitations, lang]);
 
   const visibleItems = filtered.slice(0, visibleCount);
 
@@ -108,23 +116,25 @@ export function ExercisePickerModal({
       className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Choisir un exercice dans le catalogue"
+      aria-label={tr('Choisir un exercice dans le catalogue', 'Pick an exercise from catalog')}
     >
       <div className="w-full sm:max-w-2xl max-h-[90vh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-[#17171F] border border-white/[0.08] overflow-hidden">
         {/* Header */}
         <div className="p-5 pb-4 border-b border-white/[0.08] space-y-3.5 shrink-0">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <h2 className="text-lg font-bold text-[#F5F5F7]">Choisir un exercice</h2>
+              <h2 className="text-lg font-bold text-[#F5F5F7]">
+                {tr('Choisir un exercice', 'Pick an exercise')}
+              </h2>
               <p className="text-xs text-[#A1A1AA] tabular-nums mt-0.5">
-                {filtered.length} exercice{filtered.length > 1 ? 's' : ''}
-                {activeSalle ? ` · Salle : ${activeSalle.nom}` : ''}
+                {filtered.length} {filtered.length > 1 ? tr('exercices', 'exercises') : tr('exercice', 'exercise')}
+                {activeSalle ? ` · ${tr('Salle', 'Gym')} : ${activeSalle.nom}` : ''}
               </p>
             </div>
             <button
               type="button"
               onClick={onClose}
-              aria-label="Fermer le sélecteur"
+              aria-label={tr('Fermer le sélecteur', 'Close picker')}
               className="min-h-[44px] min-w-[44px] rounded-xl bg-[#23232E] flex items-center justify-center text-[#A1A1AA] hover:text-white"
             >
               <X className="h-5 w-5" />
@@ -144,7 +154,10 @@ export function ExercisePickerModal({
                   setQuery(e.target.value);
                   setVisibleCount(PAGE_SIZE);
                 }}
-                placeholder="Rechercher (ex : développé, squat, curl, poulie...)"
+                placeholder={tr(
+                  'Rechercher (FR/EN : développé, squat, curl...)',
+                  'Search (FR/EN: bench, squat, curl...)',
+                )}
                 autoFocus
                 className="w-full min-h-[44px] rounded-xl bg-[#23232E] pl-10 pr-4 text-sm text-white placeholder:text-white/40 focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]"
               />
@@ -152,7 +165,7 @@ export function ExercisePickerModal({
 
             {salles.length > 0 ? (
               <select
-                aria-label="Filtrer par salle"
+                aria-label={tr('Filtrer par salle', 'Filter by gym')}
                 value={salleId ?? ''}
                 onChange={(e) => {
                   const val = e.target.value;
@@ -161,7 +174,7 @@ export function ExercisePickerModal({
                 }}
                 className="min-h-[44px] sm:w-48 rounded-xl bg-[#23232E] px-3 text-sm text-[#F5F5F7] focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]"
               >
-                <option value="">Toutes les salles</option>
+                <option value="">{tr('Toutes les salles', 'All gyms')}</option>
                 {salles.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.nom}
@@ -176,7 +189,7 @@ export function ExercisePickerModal({
                   className="min-h-[44px] px-3.5 rounded-xl bg-[#23232E] hover:bg-[#2C2C3A] text-xs font-semibold text-[#B794F6] flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
                 >
                   <Building2 className="h-4 w-4" aria-hidden="true" />
-                  Créer une salle
+                  {tr('Créer une salle', 'Create gym')}
                 </button>
               )
             )}
@@ -200,14 +213,14 @@ export function ExercisePickerModal({
                         : 'bg-[#23232E] text-[#A1A1AA] hover:text-white'
                     }`}
                   >
-                    {cat}
+                    {getLocalizedCategory(cat, lang)}
                   </button>
                 );
               })}
             </div>
 
             <select
-              aria-label="Filtrer par muscle"
+              aria-label={tr('Filtrer par muscle', 'Filter by muscle')}
               value={muscleFilter}
               onChange={(e) => {
                 setMuscleFilter(e.target.value);
@@ -215,10 +228,10 @@ export function ExercisePickerModal({
               }}
               className="min-h-[36px] sm:w-44 rounded-xl bg-[#23232E] px-3 text-xs font-semibold text-[#F5F5F7] focus:outline-none focus:ring-2 focus:ring-[#8B5CF6] shrink-0"
             >
-              <option value="Tous">Tous les muscles</option>
+              <option value="Tous">{tr('Tous les muscles', 'All muscles')}</option>
               {CATALOG_MUSCLES.map((m) => (
                 <option key={m} value={m}>
-                  {m}
+                  {getLocalizedMuscle(m, lang)}
                 </option>
               ))}
             </select>
@@ -227,7 +240,7 @@ export function ExercisePickerModal({
           {limitations.length > 0 && (
             <p className="text-[11px] text-[#A1A1AA] leading-relaxed flex items-start gap-1.5">
               <AlertTriangle className="h-3.5 w-3.5 text-[#F59E0B] shrink-0 mt-0.5" aria-hidden="true" />
-              <span>{NON_MEDICAL_SAFETY_DISCLAIMER}</span>
+              <span>{localizeServiceMessage(NON_MEDICAL_SAFETY_DISCLAIMER, lang)}</span>
             </p>
           )}
         </div>
@@ -239,16 +252,19 @@ export function ExercisePickerModal({
               <ShieldAlert className="h-5 w-5 text-[#F59E0B] shrink-0 mt-0.5" aria-hidden="true" />
               <div className="space-y-1 min-w-0">
                 <p className="text-sm font-bold text-[#FDE68A]">
-                  Validation requise : {pendingCaution.exercise.nom}
+                  {tr('Validation requise', 'Confirmation required')} :{' '}
+                  {getLocalizedExerciseName(pendingCaution.exercise, lang)}
                 </p>
                 <ul className="space-y-0.5 text-xs text-[#F5F5F7]/90 list-disc pl-4">
                   {pendingCaution.report.reasons.map((r, idx) => (
-                    <li key={idx}>{r}</li>
+                    <li key={idx}>{localizeServiceMessage(r, lang)}</li>
                   ))}
                 </ul>
                 {pendingCaution.report.cautionAdvices.length > 0 && (
                   <p className="text-xs text-[#FCD34D]">
-                    {pendingCaution.report.cautionAdvices.join(' ')}
+                    {pendingCaution.report.cautionAdvices
+                      .map((a) => localizeServiceMessage(a, lang))
+                      .join(' ')}
                   </p>
                 )}
               </div>
@@ -259,7 +275,7 @@ export function ExercisePickerModal({
                 onClick={() => setPendingCaution(null)}
                 className="min-h-[36px] px-3 rounded-xl bg-[#23232E] text-xs font-semibold text-white"
               >
-                Annuler
+                {tr('Annuler', 'Cancel')}
               </button>
               <button
                 type="button"
@@ -269,7 +285,7 @@ export function ExercisePickerModal({
                 }}
                 className="min-h-[36px] px-3.5 rounded-xl bg-[#F59E0B] hover:bg-[#D97706] text-[#17171F] text-xs font-bold"
               >
-                Valider avec prudence
+                {tr('Valider avec prudence', 'Confirm with caution')}
               </button>
             </div>
           </div>
@@ -280,8 +296,11 @@ export function ExercisePickerModal({
           {visibleItems.length === 0 ? (
             <div className="py-12 text-center space-y-2">
               <p className="text-sm text-[#A1A1AA]">
-                Aucun exercice ne correspond à ces critères
-                {activeSalle ? ` dans "${activeSalle.nom}"` : ''}.
+                {tr(
+                  'Aucun exercice ne correspond à ces critères',
+                  'No exercises match these filters',
+                )}
+                {activeSalle ? ` ${tr('dans', 'in')} "${activeSalle.nom}"` : ''}.
               </p>
               {activeSalle && (
                 <button
@@ -289,7 +308,7 @@ export function ExercisePickerModal({
                   onClick={() => setSalleId(null)}
                   className="min-h-[38px] px-3.5 rounded-xl bg-[#23232E] text-xs font-semibold text-[#B794F6] hover:text-white"
                 >
-                  Afficher toutes les salles
+                  {tr('Afficher toutes les salles', 'Show all gyms')}
                 </button>
               )}
             </div>
@@ -307,6 +326,7 @@ export function ExercisePickerModal({
                 ex.muscles.find((m) => m.role === 'principal')?.muscle ??
                 ex.muscles[0]?.muscle ??
                 '';
+              const displayName = getLocalizedExerciseName(ex, lang);
 
               return (
                 <button
@@ -335,13 +355,13 @@ export function ExercisePickerModal({
                       src={ex.previewImage ?? ex.illustration}
                       fallbackSrc={ex.fallbackPreviewImage ?? ex.fallbackIllustration}
                       fallbackSources={ex.previewFallbacks}
-                      alt={ex.nom}
+                      alt={displayName}
                       heightClass="h-14"
                     />
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-sm font-bold text-[#F5F5F7] truncate">{ex.nom}</p>
+                      <p className="text-sm font-bold text-[#F5F5F7] truncate">{displayName}</p>
                       {limitations.length > 0 && (
                         <span
                           className={`text-[10px] font-bold uppercase shrink-0 ${
@@ -353,16 +373,21 @@ export function ExercisePickerModal({
                           }`}
                         >
                           {isIncompatible
-                            ? 'Incompatible'
+                            ? tr('Incompatible', 'Avoid')
                             : isCaution
-                              ? 'Prudence'
-                              : 'Compatible'}
+                              ? tr('Prudence', 'Caution')
+                              : tr('Compatible', 'Compatible')}
                         </span>
                       )}
                     </div>
                     <p className="text-xs text-[#A1A1AA] truncate mt-0.5">
-                      {[primaryMuscle, ex.materiel].filter(Boolean).join(' · ')}
-                      {isAlreadyUsed ? ' · Déjà ajouté' : ''}
+                      {[
+                        primaryMuscle ? getLocalizedMuscle(primaryMuscle, lang) : '',
+                        getLocalizedEquipment(ex.materiel, lang),
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                      {isAlreadyUsed ? ` · ${tr('Déjà ajouté', 'Already added')}` : ''}
                     </p>
                     {limitations.length > 0 && safetyReport.summaryReason && (
                       <p
@@ -370,7 +395,7 @@ export function ExercisePickerModal({
                           isIncompatible ? 'text-[#FCA5A5]' : 'text-[#FCD34D]'
                         }`}
                       >
-                        {safetyReport.summaryReason}
+                        {localizeServiceMessage(safetyReport.summaryReason, lang)}
                       </p>
                     )}
                   </div>
@@ -388,8 +413,10 @@ export function ExercisePickerModal({
               onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
               className="w-full min-h-[44px] mt-2 rounded-2xl bg-[#23232E] hover:bg-[#2C2C3A] text-xs font-semibold text-[#B794F6] transition-colors tabular-nums"
             >
-              Afficher {Math.min(PAGE_SIZE, filtered.length - visibleCount)} exercices de plus (
-              {filtered.length - visibleCount} restants)
+              {tr(
+                `Afficher ${Math.min(PAGE_SIZE, filtered.length - visibleCount)} exercices de plus (${filtered.length - visibleCount} restants)`,
+                `Show ${Math.min(PAGE_SIZE, filtered.length - visibleCount)} more exercises (${filtered.length - visibleCount} remaining)`,
+              )}
             </button>
           )}
         </div>

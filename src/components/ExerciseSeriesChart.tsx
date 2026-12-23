@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react';
+import { useI18n } from '../i18n';
 import type { ExerciceSeriePoint } from '../types/workout';
 
 export interface ExerciseSessionChartItem {
@@ -35,8 +36,13 @@ function formatNum(val: number): string {
 export function ExerciseSeriesChart({
   sessions,
   mode,
-  emptyMessage = 'Aucune série validée sur cette période.',
+  emptyMessage,
 }: ExerciseSeriesChartProps) {
+  const { tr } = useI18n();
+  const resolvedEmptyMessage =
+    emptyMessage ??
+    tr('Aucune série validée sur cette période.', 'No completed sets during this period.');
+  const repsUnit = tr('rép.', 'reps');
   const barGradId = useId().replace(/:/g, '');
   const lineGradId = useId().replace(/:/g, '');
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
@@ -78,7 +84,7 @@ export function ExerciseSeriesChart({
   if (flatPoints.length === 0) {
     return (
       <div className="h-56 flex items-center justify-center text-center px-4">
-        <p className="text-xs text-[#A1A1AA]">{emptyMessage}</p>
+        <p className="text-xs text-[#A1A1AA]">{resolvedEmptyMessage}</p>
       </div>
     );
   }
@@ -167,21 +173,23 @@ export function ExerciseSeriesChart({
               {activePoint.fullDate}
             </span>
             <span aria-hidden="true">·</span>
-            <span className="tabular-nums">Série {activePoint.numero}</span>
+            <span className="tabular-nums">
+              {tr('Série', 'Set')} {activePoint.numero}
+            </span>
             <span aria-hidden="true">·</span>
             <span className="font-bold tabular-nums text-[#8B5CF6]">
-              {activePoint.charge > 0 ? `${formatNum(activePoint.charge)} kg` : 'PDC'}
+              {activePoint.charge > 0 ? `${formatNum(activePoint.charge)} kg` : tr('PDC', 'BW')}
             </span>
             <span aria-hidden="true">×</span>
             <span className="font-bold tabular-nums text-[#C026D3]">
-              {activePoint.repetitions} rép.
+              {activePoint.repetitions} {repsUnit}
             </span>
           </div>
         ) : (
           <span />
         )}
         <span className="text-[11px] text-[#A1A1AA]">
-          Touchez une série pour détailler
+          {tr('Touchez une série pour détailler', 'Tap a set for details')}
         </span>
       </div>
 
@@ -189,7 +197,10 @@ export function ExerciseSeriesChart({
         viewBox={`0 0 ${width} ${height}`}
         className="w-full h-56 overflow-visible select-none"
         role="img"
-        aria-label="Graphique de progression série par série"
+        aria-label={tr(
+          'Graphique de progression série par série',
+          'Set-by-set progress chart',
+        )}
       >
         <defs>
           <linearGradient id={barGradId} x1="0" y1="0" x2="0" y2="1">
@@ -257,7 +268,7 @@ export function ExerciseSeriesChart({
           fontSize="9"
           fontWeight="700"
         >
-          {mode === 'repetitions' ? 'rép.' : 'kg'}
+          {mode === 'repetitions' ? repsUnit : 'kg'}
         </text>
         {mode === 'combined' && (
           <text
@@ -268,7 +279,7 @@ export function ExerciseSeriesChart({
             fontSize="9"
             fontWeight="700"
           >
-            rép.
+            {repsUnit}
           </text>
         )}
 

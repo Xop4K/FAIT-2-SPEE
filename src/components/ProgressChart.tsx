@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react';
+import { useI18n } from '../i18n';
 
 export interface ChartPoint {
   label: string;
@@ -39,8 +40,15 @@ export function ProgressChart({
   points,
   color,
   unit,
-  emptyMessage = 'Pas encore assez de données pour afficher ce graphique.',
+  emptyMessage,
 }: ProgressChartProps) {
+  const { tr } = useI18n();
+  const resolvedEmptyMessage =
+    emptyMessage ??
+    tr(
+      'Pas encore assez de données pour afficher ce graphique.',
+      'Not enough data yet to display this chart.',
+    );
   const gradientId = useId().replace(/:/g, '');
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
 
@@ -51,7 +59,7 @@ export function ProgressChart({
   if (points.length === 0) {
     return (
       <div className="h-52 flex items-center justify-center text-center px-4">
-        <p className="text-xs text-[#A1A1AA]">{emptyMessage}</p>
+        <p className="text-xs text-[#A1A1AA]">{resolvedEmptyMessage}</p>
       </div>
     );
   }
@@ -117,14 +125,16 @@ export function ProgressChart({
         ) : (
           <span />
         )}
-        <span className="text-[11px] text-[#A1A1AA]">Touchez un point pour détailler</span>
+        <span className="text-[11px] text-[#A1A1AA]">
+          {tr('Touchez un point pour détailler', 'Tap a point for details')}
+        </span>
       </div>
 
       <svg
         viewBox={`0 0 ${width} ${height}`}
         className="w-full h-52 overflow-visible select-none"
         role="img"
-        aria-label="Graphique de progression"
+        aria-label={tr('Graphique de progression', 'Progress chart')}
       >
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">

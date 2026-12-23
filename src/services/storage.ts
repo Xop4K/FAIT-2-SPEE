@@ -1134,11 +1134,17 @@ export function validateAndSanitizeDatabase(
 
   const prefsTransition = sanitizeTransitionSettings(rawPrefs.tempsTransition);
 
+  const rawLangue =
+    rawPrefs.langue === 'fr' || rawPrefs.langue === 'en'
+      ? rawPrefs.langue
+      : undefined;
+
   const preferences: UserPreferences = {
     dureeReposDefaut: sanitizePositiveInt(rawPrefs.dureeReposDefaut, 15, 600, 90),
     sonFinRepos: typeof rawPrefs.sonFinRepos === 'boolean' ? rawPrefs.sonFinRepos : true,
     objectifHebdo,
     ...(prefsTransition ? { tempsTransition: prefsTransition } : {}),
+    ...(rawLangue ? { langue: rawLangue } : {}),
   };
 
   const profile = sanitizeProfile(raw.profile);
