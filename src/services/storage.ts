@@ -203,6 +203,8 @@ export function generatePlanning(
       if (dateKey < todayKey) return true;
       const prog = db.programmes.find((p) => p.id === s.programmeId);
       if (!prog || !prog.actif) return false;
+      // Preserve explicitly rescheduled catch-up or single-moved sessions even on rest days
+      if (s.estRattrapage || s.estDeplacee) return true;
       if (activeProgIdsWithSchedule.has(prog.id)) {
         const dt = new Date(`${dateKey}T12:00:00`);
         const weekday = WEEKDAY_FROM_JS_DAY[dt.getDay()];
@@ -220,6 +222,7 @@ export function generatePlanning(
         syncSet.has(s.programmeId) &&
         s.statut === 'prevue' &&
         !s.abandonnee &&
+        !s.estRattrapage &&
         dateKey >= todayKey &&
         !s.exercices.some((ex) => ex.series.some((sr) => sr.statut === 'validee'))
       ) {
@@ -236,9 +239,14 @@ export function generatePlanning(
     });
 
   // Auto-schedule next 7 days for active programmes that define joursPlanifies
-  const existingPairs = new Set(
-    cleanedSeances.map((s) => `${s.programmeId}::${extractDateKey(s.date)}`),
-  );
+  // Track both current date and original scheduled date so moved/catch-up sessions never duplicate
+  const existingPairs = new Set<string>();
+  for (const s of cleanedSeances) {
+    existingPairs.add(`${s.programmeId}::${extractDateKey(s.date)}`);
+    if (s.dateInitialePrevue) {
+      existingPairs.add(`${s.programmeId}::${extractDateKey(s.dateInitialePrevue)}`);
+    }
+  }
 
   const additions: Seance[] = [];
   for (const prog of db.programmes) {
@@ -1069,6 +1077,16 @@ export function validateAndSanitizeDatabase(
           ? sanitizePositiveInt(s.dureeEstimeeInitialeMin, 1, 600, 0) || undefined
           : undefined;
       const commentairePostSeance = sanitizeString(s.commentairePostSeance, 300) || undefined;
+      const dateInitialeRaw = sanitizeString(s.dateInitialePrevue, 20);
+      const dateInitialePrevue = /^\d{4}-\d{2}-\d{2}$/.test(dateInitialeRaw)
+        ? dateInitialeRaw
+        : undefined;
+      const estRattrapage = s.estRattrapage === true ? true : undefined;
+      const estDeplacee = s.estDeplacee === true ? true : undefined;
+      const rattrapageLeRaw = sanitizeString(s.rattrapageLe, 40);
+      const rattrapageLe = /^\d{4}-\d{2}-\d{2}/.test(rattrapageLeRaw)
+        ? rattrapageLeRaw
+        : undefined;
 
       seances.push({
         id,
@@ -1086,6 +1104,10 @@ export function validateAndSanitizeDatabase(
         ...(fatigueRessentie !== undefined ? { fatigueRessentie } : {}),
         ...(commentairePostSeance ? { commentairePostSeance } : {}),
         ...(adaptation ? { adaptation } : {}),
+        ...(dateInitialePrevue ? { dateInitialePrevue } : {}),
+        ...(estRattrapage ? { estRattrapage } : {}),
+        ...(estDeplacee ? { estDeplacee } : {}),
+        ...(rattrapageLe ? { rattrapageLe } : {}),
       });
     } catch (err) {
       if (!recoverPartial) throw err;

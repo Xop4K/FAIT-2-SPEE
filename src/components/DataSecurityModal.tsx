@@ -3,6 +3,7 @@ import {
   ChevronDown,
   Clock,
   Download,
+  FolderDown,
   Globe,
   HardDriveDownload,
   RotateCcw,
@@ -16,6 +17,14 @@ import {
 } from 'lucide-react';
 import { getLocaleTag, localizeServiceMessage, useI18n } from '../i18n';
 import type { UserPreferences, WorkoutDatabase } from '../types/workout';
+import {
+  type BackupExportResult,
+  exportDatabaseBackup,
+  exportQuarantineRawFile,
+  formatBackupSize,
+  isNativeFilePickerAvailable,
+  isNativePlatform,
+} from '../services/backupExport';
 import { mergeCsvIntoDatabase } from '../services/csvImport';
 import {
   clearMediaCache,
@@ -65,9 +74,15 @@ export function DataSecurityModal({
   const { lang, setLanguage, tr } = useI18n();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cacheAbortRef = useRef<AbortController | null>(null);
-  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [feedback, setFeedback] = useState<{
+    type: 'success' | 'warning' | 'error';
+    text: string;
+  } | null>(null);
+  const [exportingMode, setExportingMode] = useState<'share' | 'picker' | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [transitionsOpen, setTransitionsOpen] = useState(false);
+  const nativePickerAvailable = isNativeFilePickerAvailable();
+  const nativeApp = isNativePlatform();
 
   const mediaTargets = useMemo(
     () => collectActiveProgrammeMediaTargets(db.programmes),
@@ -143,52 +158,103 @@ export function DataSecurityModal({
     });
   };
 
-  const handleExport = async () => {
-    try {
-      const json = exportDatabaseJson(db);
-      const stamp = new Date().toISOString().slice(0, 10);
-      const filename = `fait2spee_sauvegarde_${stamp}.json`;
-
-      const blob = new Blob([json], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-
-      if (typeof navigator !== 'undefined' && navigator.share) {
-        try {
-          const file = new File([blob], filename, { type: 'application/json' });
-          if (navigator.canShare && navigator.canShare({ files: [file] })) {
-            await navigator.share({
-              files: [file],
-              title: tr('Sauvegarde FAIT 2 SPEE', 'FAIT 2 SPEE Backup'),
-            });
-          }
-        } catch {
-          // User cancelled native share or WebView does not allow file share
-        }
-      }
-
+  const applyExportFeedback = (res: BackupExportResult) => {
+    const sizeLabel = formatBackupSize(res.bytes);
+    if (res.status === 'saved') {
       setFeedback({
         type: 'success',
-        text: tr('Sauvegarde JSON exportée avec succès.', 'JSON backup exported successfully.'),
+        text: tr(
+          `Sauvegarde enregistrée : ${res.filename} (${sizeLabel}).`,
+          `Backup saved: ${res.filename} (${sizeLabel}).`,
+        ),
       });
+      return;
+    }
+    if (res.status === 'shared') {
+      setFeedback({
+        type: 'success',
+        text: tr(
+          `Fichier ${res.filename} créé (${sizeLabel}) et transmis au partage Android.`,
+          `File ${res.filename} created (${sizeLabel}) and sent to Android share.`,
+        ),
+      });
+      return;
+    }
+    if (res.status === 'downloaded') {
+      setFeedback({
+        type: 'success',
+        text: tr(
+          `Téléchargement lancé : ${res.filename} (${sizeLabel}).`,
+          `Download started: ${res.filename} (${sizeLabel}).`,
+        ),
+      });
+      return;
+    }
+    if (res.status === 'cancelled') {
+      setFeedback({
+        type: 'warning',
+        text:
+          res.method === 'native_picker'
+            ? tr(
+                'Enregistrement annulé. Aucun fichier n’a été enregistré à l’emplacement choisi.',
+                'Save cancelled. No file was written to the selected location.',
+              )
+            : tr(
+                'Partage annulé. Aucune sauvegarde externe n’a été enregistrée. Tu peux réessayer ou copier le JSON.',
+                'Share cancelled. No external backup was saved. You can retry or copy the JSON.',
+              ),
+      });
+      return;
+    }
+    setFeedback({
+      type: 'error',
+      text: tr(
+        `Échec de l’export JSON${res.error ? ` : ${res.error}` : '.'} Tu peux utiliser la copie dans le presse-papiers en secours.`,
+        `JSON export failed${res.error ? `: ${res.error}` : '.'} You can use clipboard copy as a fallback.`,
+      ),
+    });
+  };
+
+  const handleExport = async (preferPicker = false) => {
+    if (exportingMode) return;
+    setExportingMode(preferPicker ? 'picker' : 'share');
+    try {
+      const res = await exportDatabaseBackup(db, {
+        title: tr('Sauvegarde FAIT 2 SPEE', 'FAIT 2 SPEE Backup'),
+        dialogTitle: tr('Enregistrer ou partager la sauvegarde JSON', 'Save or share JSON backup'),
+        preferPicker,
+      });
+      applyExportFeedback(res);
     } catch {
       setFeedback({
         type: 'error',
-        text: tr('Impossible de générer la sauvegarde.', 'Unable to create backup.'),
+        text: tr(
+          'Impossible de créer le fichier de sauvegarde. Tu peux utiliser la copie dans le presse-papiers.',
+          'Unable to create backup file. You can use clipboard copy as a fallback.',
+        ),
       });
+    } finally {
+      setExportingMode(null);
     }
   };
 
   const handleCopyBackup = async () => {
     try {
       const json = exportDatabaseJson(db);
-      await navigator.clipboard.writeText(json);
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(json);
+      } else {
+        const textarea = document.createElement('textarea');
+        textarea.value = json;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        const copied = document.execCommand('copy');
+        document.body.removeChild(textarea);
+        if (!copied) throw new Error('execCommand copy failed');
+      }
       setFeedback({
         type: 'success',
         text: tr(
@@ -286,24 +352,35 @@ export function DataSecurityModal({
     }
   };
 
-  const handleDownloadQuarantine = () => {
+  const handleDownloadQuarantine = async () => {
     if (!quarantineRecord) return;
-    const blob = new Blob([quarantineRecord.rawText], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `fait2spee_quarantaine_${quarantineRecord.quarantinedAt.slice(0, 10)}.txt`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    setFeedback({
-      type: 'success',
-      text: tr(
-        'Donnée brute mise en quarantaine téléchargée.',
-        'Quarantined raw data downloaded.',
-      ),
+    const filename = `fait2spee_quarantaine_${quarantineRecord.quarantinedAt.slice(0, 10)}.txt`;
+    const res = await exportQuarantineRawFile(quarantineRecord.rawText, filename, {
+      title: tr('Donnée brute en quarantaine', 'Quarantined raw data'),
+      dialogTitle: tr('Exporter la donnée brute', 'Export raw data'),
     });
+    if (res.status === 'saved' || res.status === 'shared' || res.status === 'downloaded') {
+      setFeedback({
+        type: 'success',
+        text: tr(
+          `Donnée brute mise en quarantaine exportée (${res.filename}).`,
+          `Quarantined raw data exported (${res.filename}).`,
+        ),
+      });
+    } else if (res.status === 'cancelled') {
+      setFeedback({
+        type: 'warning',
+        text: tr('Export de la quarantaine annulé.', 'Quarantine export cancelled.'),
+      });
+    } else {
+      setFeedback({
+        type: 'error',
+        text: tr(
+          `Échec d’export de la quarantaine${res.error ? ` : ${res.error}` : '.'}`,
+          `Quarantine export failed${res.error ? `: ${res.error}` : '.'}`,
+        ),
+      });
+    }
   };
 
   const handleClearQuarantine = async () => {
@@ -713,11 +790,16 @@ export function DataSecurityModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button
               type="button"
-              onClick={handleExport}
-              className="min-h-[48px] rounded-2xl bg-[#23232E] hover:bg-[#2B2B38] text-[#F5F5F7] font-semibold text-sm px-4 flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+              disabled={exportingMode !== null}
+              onClick={() => void handleExport(false)}
+              className="min-h-[48px] rounded-2xl bg-[#23232E] hover:bg-[#2B2B38] disabled:opacity-50 text-[#F5F5F7] font-semibold text-sm px-4 flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
             >
               <Download className="h-4 w-4 text-[#8B5CF6]" aria-hidden="true" />
-              {tr('Exporter (JSON)', 'Export (JSON)')}
+              {exportingMode === 'share'
+                ? tr('Préparation…', 'Preparing…')
+                : nativeApp
+                  ? tr('Exporter / Partager (JSON)', 'Export / Share (JSON)')
+                  : tr('Exporter (JSON)', 'Export (JSON)')}
             </button>
 
             <button
@@ -737,9 +819,23 @@ export function DataSecurityModal({
             />
           </div>
 
+          {nativePickerAvailable && (
+            <button
+              type="button"
+              disabled={exportingMode !== null}
+              onClick={() => void handleExport(true)}
+              className="w-full min-h-[44px] rounded-xl bg-[#35234F] hover:bg-[#432B63] disabled:opacity-50 border border-[#8B5CF6]/40 text-xs font-bold text-[#F5F5F7] flex items-center justify-center gap-2 transition-colors"
+            >
+              <FolderDown className="h-4 w-4 text-[#B794F6]" aria-hidden="true" />
+              {exportingMode === 'picker'
+                ? tr('Ouverture de Fichiers…', 'Opening Files…')
+                : tr('Enregistrer dans un dossier (Fichiers)', 'Save to folder (Files)')}
+            </button>
+          )}
+
           <button
             type="button"
-            onClick={handleCopyBackup}
+            onClick={() => void handleCopyBackup()}
             className="w-full min-h-[42px] rounded-xl bg-[#23232E]/70 hover:bg-[#2B2B38] text-xs font-semibold text-[#A1A1AA] hover:text-white transition-colors"
           >
             {tr(
@@ -807,10 +903,13 @@ export function DataSecurityModal({
 
           {feedback && (
             <div
+              role="status"
               className={`rounded-xl px-4 py-3 text-xs font-medium ${
                 feedback.type === 'success'
                   ? 'bg-[#35D07F]/15 text-[#35D07F]'
-                  : 'bg-[#EF4444]/15 text-[#EF4444]'
+                  : feedback.type === 'warning'
+                    ? 'bg-[#F59E0B]/15 text-[#FBBF24]'
+                    : 'bg-[#EF4444]/15 text-[#EF4444]'
               }`}
             >
               {feedback.text}

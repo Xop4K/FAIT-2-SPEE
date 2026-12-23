@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
-import { ChevronRight, Dumbbell, History, Trash2, X } from 'lucide-react';
-import { computeSeanceVolume } from '../services/storage';
+import { CalendarClock, ChevronRight, Dumbbell, History, Trash2, X } from 'lucide-react';
+import { isEligibleForCatchUp } from '../services/catchUpPlanner';
+import { computeSeanceVolume, extractDateKey } from '../services/storage';
 import {
   analyzeWorkoutDurationCompletion,
   formatDurationMinutes,
@@ -19,6 +20,7 @@ interface HistoriqueViewProps {
   onInspectSeance: (seance: Seance | null) => void;
   onDeleteSeance: (seanceId: number) => void;
   onResumeSeance: (seance: Seance) => void;
+  onCatchUpSeance?: (seance: Seance) => void;
 }
 
 type FilterMode = 'toutes' | 'terminee' | 'adaptee' | 'manquee' | 'prevue';
@@ -49,6 +51,7 @@ export function HistoriqueView({
   onInspectSeance,
   onDeleteSeance,
   onResumeSeance,
+  onCatchUpSeance,
 }: HistoriqueViewProps) {
   const { lang, tr } = useI18n();
   const [filter, setFilter] = useState<FilterMode>('toutes');
@@ -178,6 +181,20 @@ export function HistoriqueView({
                           : tr('Complète', 'Full')}
                       </span>
                     </p>
+                    {seance.dateInitialePrevue &&
+                      extractDateKey(seance.dateInitialePrevue) !== extractDateKey(seance.date) && (
+                        <p className="mt-0.5 text-[11px] text-[#B794F6] tabular-nums">
+                          {seance.estRattrapage
+                            ? tr(
+                                `Rattrapée · prévue le ${formatDateLocalized(seance.dateInitialePrevue, lang)}`,
+                                `Caught up · orig. ${formatDateLocalized(seance.dateInitialePrevue, lang)}`,
+                              )
+                            : tr(
+                                `Déplacée · prévue le ${formatDateLocalized(seance.dateInitialePrevue, lang)}`,
+                                `Moved · orig. ${formatDateLocalized(seance.dateInitialePrevue, lang)}`,
+                              )}
+                        </p>
+                      )}
 
                     <div className="mt-1.5 flex items-center gap-2 text-xs text-white/75 tabular-nums">
                       <span>
@@ -197,6 +214,21 @@ export function HistoriqueView({
 
                   <ChevronRight className="h-4 w-4 text-[#A1A1AA] shrink-0" aria-hidden="true" />
                 </button>
+
+                {onCatchUpSeance && isEligibleForCatchUp(seance) && (
+                  <button
+                    type="button"
+                    onClick={() => onCatchUpSeance(seance)}
+                    aria-label={tr(
+                      `Rattraper la séance ${seance.nomProgramme}`,
+                      `Catch up workout ${seance.nomProgramme}`,
+                    )}
+                    className="min-h-[44px] px-3 rounded-xl bg-[#35234F] hover:bg-[#432B63] border border-[#8B5CF6]/40 text-[#F5F5F7] text-xs font-bold flex items-center gap-1.5 transition-colors shrink-0 whitespace-nowrap"
+                  >
+                    <CalendarClock className="h-4 w-4 text-[#B794F6]" aria-hidden="true" />
+                    <span className="hidden sm:inline">{tr('Rattraper', 'Catch up')}</span>
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -241,6 +273,21 @@ export function HistoriqueView({
                       : tr('Séance complète', 'Full workout')}
                   </span>
                 </p>
+                {inspectedSeance.dateInitialePrevue &&
+                  extractDateKey(inspectedSeance.dateInitialePrevue) !==
+                    extractDateKey(inspectedSeance.date) && (
+                    <p className="text-xs text-[#B794F6] mt-1 tabular-nums">
+                      {inspectedSeance.estRattrapage
+                        ? tr(
+                            `Séance rattrapée · date d’origine : ${formatDateLocalized(inspectedSeance.dateInitialePrevue, lang)}`,
+                            `Caught-up workout · original date: ${formatDateLocalized(inspectedSeance.dateInitialePrevue, lang)}`,
+                          )
+                        : tr(
+                            `Séance déplacée · date d’origine : ${formatDateLocalized(inspectedSeance.dateInitialePrevue, lang)}`,
+                            `Moved workout · original date: ${formatDateLocalized(inspectedSeance.dateInitialePrevue, lang)}`,
+                          )}
+                    </p>
+                  )}
               </div>
               <button
                 type="button"
@@ -418,6 +465,20 @@ export function HistoriqueView({
                   className="flex-1 min-h-[48px] rounded-2xl bg-[#8B5CF6] text-white text-sm font-bold"
                 >
                   {tr('Reprendre la séance', 'Resume workout')}
+                </button>
+              )}
+              {onCatchUpSeance && isEligibleForCatchUp(inspectedSeance) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = inspectedSeance;
+                    onInspectSeance(null);
+                    onCatchUpSeance(target);
+                  }}
+                  className="flex-1 min-h-[48px] rounded-2xl bg-[#8B5CF6] hover:bg-[#7C3AED] text-white text-sm font-bold flex items-center justify-center gap-2"
+                >
+                  <CalendarClock className="h-4 w-4" aria-hidden="true" />
+                  {tr('Rattraper cette séance', 'Catch up this workout')}
                 </button>
               )}
               <button

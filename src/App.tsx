@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { AccueilView } from './components/AccueilView';
+import { CatchUpModal } from './components/CatchUpModal';
 import { CatalogueView } from './components/CatalogueView';
 import { DataSecurityModal } from './components/DataSecurityModal';
 import { HistoriqueView } from './components/HistoriqueView';
@@ -27,6 +28,10 @@ import {
   getIsoWeekKey,
   rejectAdaptationProposal,
 } from './services/adaptationEngine';
+import {
+  applyCatchUpPlan,
+  type ApplyCatchUpParams,
+} from './services/catchUpPlanner';
 import {
   getCurrentStorageStatus,
   publishStorageStatus,
@@ -116,6 +121,9 @@ export default function App() {
       db.programmes.length === 0,
   );
   const [generatorOpen, setGeneratorOpen] = useState(false);
+  const [catchUpState, setCatchUpState] = useState<{
+    initialSeanceId?: number | null;
+  } | null>(null);
   const [pendingStart, setPendingStart] = useState<
     | { kind: 'scheduled'; seance: Seance }
     | { kind: 'programme'; programme: Programme }
@@ -202,6 +210,15 @@ export default function App() {
     setDb(res.db);
     setPendingStart(null);
     setActiveSeanceId(res.seance.id);
+  };
+
+  const handleConfirmCatchUp = (params: ApplyCatchUpParams, startNow: boolean) => {
+    const res = applyCatchUpPlan(db, params);
+    commitDb(res.db);
+    setCatchUpState(null);
+    if (startNow) {
+      setPendingStart({ kind: 'scheduled', seance: res.seance });
+    }
   };
 
   const handleSaveTransitionToTarget = (
@@ -638,6 +655,7 @@ export default function App() {
               onRefreshAnalysis={handleRefreshAnalysis}
               onAcceptProposal={handleAcceptProposal}
               onRejectProposal={handleRejectProposal}
+              onOpenCatchUp={(seanceId) => setCatchUpState({ initialSeanceId: seanceId ?? null })}
             />
           )}
 
@@ -675,6 +693,7 @@ export default function App() {
               onInspectSeance={(s) => setInspectedSeanceId(s ? s.id : null)}
               onDeleteSeance={handleDeleteSeance}
               onResumeSeance={handleResumeSeance}
+              onCatchUpSeance={(s) => setCatchUpState({ initialSeanceId: s.id })}
             />
           )}
 
@@ -825,6 +844,15 @@ export default function App() {
           onSaveTransitionToTarget={handleSaveTransitionToTarget}
           onConfirmStart={handleConfirmPendingStart}
           onClose={() => setPendingStart(null)}
+        />
+      )}
+
+      {catchUpState && (
+        <CatchUpModal
+          db={db}
+          initialSeanceId={catchUpState.initialSeanceId}
+          onConfirm={handleConfirmCatchUp}
+          onClose={() => setCatchUpState(null)}
         />
       )}
     </div>

@@ -1,6 +1,16 @@
-import { Calendar, ChevronRight, Dumbbell, Play, Settings, ShieldCheck, Sparkles } from 'lucide-react';
+import {
+  Calendar,
+  CalendarClock,
+  ChevronRight,
+  Dumbbell,
+  Play,
+  Settings,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react';
 import type { Seance, WorkoutDatabase } from '../types/workout';
 import { computeWeeklyAnalysis } from '../services/adaptationEngine';
+import { getMissedCatchUpCandidates } from '../services/catchUpPlanner';
 import {
   computeHomeStats,
   computeSeanceVolume,
@@ -23,6 +33,7 @@ interface AccueilViewProps {
   onRefreshAnalysis: () => void;
   onAcceptProposal: (id: string) => void;
   onRejectProposal: (id: string) => void;
+  onOpenCatchUp?: (seanceId?: number) => void;
 }
 
 export function AccueilView({
@@ -37,11 +48,13 @@ export function AccueilView({
   onRefreshAnalysis,
   onAcceptProposal,
   onRejectProposal,
+  onOpenCatchUp,
 }: AccueilViewProps) {
   const { lang, tr } = useI18n();
   const activeSeance = getActiveInProgressSeance(db);
   const nextSeance = getNextScheduledSeance(db);
   const latestSeance = getLatestCompletedOrAbandonedSeance(db);
+  const catchUpCandidates = getMissedCatchUpCandidates(db);
   const stats = computeHomeStats(db);
   const weeklySummary = computeWeeklyAnalysis(db);
   const proposals = db.adaptationProposals ?? [];
@@ -116,6 +129,39 @@ export function AccueilView({
           >
             <Play className="h-4 w-4 fill-current" aria-hidden="true" />
             {tr('REPRENDRE LA SÉANCE', 'RESUME WORKOUT')}
+          </button>
+        </div>
+      )}
+
+      {/* Missed workout catch-up prompt (eligible non-abandoned missed sessions only) */}
+      {catchUpCandidates.length > 0 && onOpenCatchUp && (
+        <div className="rounded-3xl bg-[#17171F] border border-[#F59E0B]/40 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="h-10 w-10 rounded-xl bg-[#F59E0B]/15 flex items-center justify-center shrink-0">
+              <CalendarClock className="h-5 w-5 text-[#F59E0B]" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#F59E0B]">
+                {tr(
+                  `${catchUpCandidates.length} séance${catchUpCandidates.length > 1 ? 's' : ''} manquée${catchUpCandidates.length > 1 ? 's' : ''} à rattraper`,
+                  `${catchUpCandidates.length} missed workout${catchUpCandidates.length > 1 ? 's' : ''} to catch up`,
+                )}
+              </p>
+              <p className="mt-0.5 text-sm font-semibold text-[#F5F5F7] truncate">
+                {catchUpCandidates[0].nomProgramme}{' '}
+                <span className="text-xs font-normal text-[#A1A1AA] tabular-nums">
+                  · {formatDateLocalized(catchUpCandidates[0].dateInitialePrevue ?? catchUpCandidates[0].date, lang)}
+                </span>
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => onOpenCatchUp(catchUpCandidates[0].id)}
+            className="min-h-[44px] px-4 rounded-2xl bg-[#23232E] hover:bg-[#35234F] border border-[#F59E0B]/40 text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0"
+          >
+            <CalendarClock className="h-4 w-4 text-[#F59E0B]" aria-hidden="true" />
+            {tr('Rattraper', 'Catch up')}
           </button>
         </div>
       )}
@@ -336,7 +382,20 @@ export function AccueilView({
             </h2>
             <div className="grid grid-cols-2 gap-3">
               <StatCard label={tr('Terminées', 'Completed')} value={String(stats.terminees)} color="#35D07F" />
-              <StatCard label={tr('Manquées', 'Missed')} value={String(stats.manquees)} color="#EF4444" />
+              <StatCard
+                label={
+                  catchUpCandidates.length > 0 && onOpenCatchUp
+                    ? tr('Manquées · Rattraper', 'Missed · Catch up')
+                    : tr('Manquées', 'Missed')
+                }
+                value={String(stats.manquees)}
+                color="#EF4444"
+                onClick={
+                  catchUpCandidates.length > 0 && onOpenCatchUp
+                    ? () => onOpenCatchUp(catchUpCandidates[0].id)
+                    : undefined
+                }
+              />
               <StatCard label={tr('Planifiées', 'Scheduled')} value={String(stats.planifiees)} color="#8B5CF6" />
               <StatCard label={tr('Régularité', 'Consistency')} value={`${stats.regularite}%`} color="#C026D3" />
             </div>
@@ -460,7 +519,31 @@ export function AccueilView({
   );
 }
 
-function StatCard({ label, value, color }: { label: string; value: string; color: string }) {
+function StatCard({
+  label,
+  value,
+  color,
+  onClick,
+}: {
+  label: string;
+  value: string;
+  color: string;
+  onClick?: () => void;
+}) {
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        className="w-full text-left rounded-[20px] bg-[#17171F] hover:bg-[#1D1D27] border border-white/[0.08] hover:border-[#F59E0B]/50 p-4 sm:p-5 transition-colors"
+      >
+        <p className="text-[28px] font-bold leading-none tabular-nums" style={{ color }}>
+          {value}
+        </p>
+        <p className="mt-2.5 text-[13px] text-[#F5F5F7]/85">{label}</p>
+      </button>
+    );
+  }
   return (
     <div className="rounded-[20px] bg-[#17171F] border border-white/[0.08] p-4 sm:p-5">
       <p className="text-[28px] font-bold leading-none tabular-nums" style={{ color }}>

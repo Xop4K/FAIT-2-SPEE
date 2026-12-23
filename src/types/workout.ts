@@ -147,6 +147,10 @@ export interface Seance {
   fatigueRessentie?: number; // 1-5
   commentairePostSeance?: string;
   adaptation?: SeanceAdaptation;
+  dateInitialePrevue?: string; // YYYY-MM-DD original scheduled date preserved on catch-up/move
+  estRattrapage?: boolean; // true when a missed session was rescheduled for catch-up
+  estDeplacee?: boolean; // true when a single future session was explicitly moved for recovery
+  rattrapageLe?: string; // ISO timestamp when rescheduled/moved
 }
 
 export type FitnessLevel = 'debutant' | 'intermediaire' | 'avance';
